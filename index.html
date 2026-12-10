@@ -23,7 +23,7 @@ h1{font-size:28px;line-height:1.2;margin:0 0 8px;font-weight:700}
 .b1{background:#FFFFFF;color:var(--ink);border:1.5px solid #5B6474}
 .b2[disabled]{opacity:.45}
 .btns{display:grid;gap:10px;margin-top:18px}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 .btn:focus-visible,input:focus-visible{outline:3px solid #FFC400;outline-offset:2px}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 .prog{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:10px 0 6px}
@@ -77,7 +77,7 @@ canvas.sig{width:100%;height:200px;border:2px dashed #9AA1AE;border-radius:14px;
 [hidden]{display:none!important}
 </style></head><body>
 <div class="wrap">
-<div class="top"><span><b>Test</b> · Ausweise erkennen · <b>Version 3</b></span><span>Alles bleibt auf diesem iPad – nichts wird gespeichert oder verschickt.</span></div>
+<div class="top"><span><b>Test</b> · Ausweise erkennen · <b>Version 4</b></span><span>Alles bleibt auf diesem iPad – nichts wird gespeichert oder verschickt.</span></div>
 
 <section class="card" id="s0">
 <div class="cap">Vorbereitung</div>
@@ -92,9 +92,9 @@ canvas.sig{width:100%;height:200px;border:2px dashed #9AA1AE;border-radius:14px;
 <section class="card" id="s1" hidden>
 <div class="cap" id="s1cap">1 · Ausweise scannen</div>
 <div class="cam"><video id="vid" playsinline muted autoplay></video><div class="guide" id="guide"></div><div class="ctext" id="ctext">Ausweis oder e-card in den Rahmen halten</div></div>
-<div class="tip" id="tip" hidden>Tipp: Karte näher halten, bis sie den Rahmen ausfüllt. Spiegelung vermeiden (Karte leicht kippen). Beim Pass die Seite mit dem Foto zeigen.</div>
+<div class="tip" id="tip" hidden>Tipp: Karte näher halten, bis sie den Rahmen ausfüllt, und kurz ruhig halten. Spiegelung vermeiden (Karte leicht kippen). Beim Pass die Seite mit dem Foto zeigen.</div>
 <div class="doclist" id="doclist"></div>
-<div class="row2" style="margin-top:14px"><label class="btn b1" for="photo">Foto aufnehmen</label><button class="btn b1" id="manual">Selbst eintippen</button></div>
+<div class="row2" style="margin-top:14px"><label class="btn b1" for="photo" id="photobtn" hidden>Foto aufnehmen</label><button class="btn b1" id="manual">Selbst eintippen</button></div>
 <div class="btns" id="donebox" hidden><button class="btn b2" id="tocheck">Fertig – prüfen</button></div>
 <input id="photo" type="file" accept="image/*" capture="environment">
 <p class="note" id="camerr" hidden></p>
@@ -214,7 +214,7 @@ const DOCS = (() => {
     return out;
   }
   const isPast = x => x.y < NY || (x.y === NY && x.m <= now.getMonth() + 1);
-  const LABEL = /^(\d{1,2}\s*[.)]?\s*)?(name|nom|surname|vornamen?|given|pr(é|e)nom|geburts|date|pers(ö|o)nliche|kennnummer|ablauf|g(ü|u)ltig|europ|krankenvers|card|karte|tr(ä|a)ger|e-?card|sozialvers|wenn|serviceline|apotheke|republik|republic|f(ü|u)hrerschein|permis|driving|identity|personalausweis|reisepass|passport|staatsang|nationality|geschlecht|sex|dokument|document|beh(ö|o)rde|authority|unterschrift|signature|ausstell|issu)/i;
+  const LABEL = /^(\d{1,2}\s*[.)]?\s*)?(name|nom|surname|vornamen?|given|pr(é|e)nom|geburts|date|pers(ö|o)nliche|kennnummer|ablauf|g(ü|u)ltig|europ|krankenvers|card|karte|tr(ä|a)ger|e-?card|sozialvers|wenn|serviceline|apotheke|kartenfolge|republik|republic|f(ü|u)hrerschein|permis|driving|identity|personalausweis|reisepass|passport|staatsang|nationality|geschlecht|sex|dokument|document|beh(ö|o)rde|authority|unterschrift|signature|ausstell|issu)/i;
   const nameish = s => /^[A-ZÄÖÜß][A-Za-zÄÖÜäöüßéèáàçñ'. \-]{1,60}$/.test(s) && !LABEL.test(s) && !/\d/.test(s) && s.replace(/[^A-Za-zÄÖÜäöüß]/g, '').length >= 2;
   const nk = s => (s || '').toLowerCase().replace(/[^a-zäöüß]/g, '');
   const mostlyUpper = t => { const L = t.replace(/[^A-Za-zÄÖÜäöüß]/g, ''); return L.length > 0 && L.replace(/[^A-ZÄÖÜ]/g, '').length / L.length >= 0.7; };
@@ -268,10 +268,21 @@ const DOCS = (() => {
       const t = field(/(?:^|\s)7\s*[.)]?\s*|tr(?:ä|a)gers?|institution/i);
       out.traeger = (lines.find(l => /^\d{4,5}\s*-\s*\S+/.test(l)) || '').split(/\s{2,}|\s+\d{1,2}\s*[\/.]\s*\d/)[0].trim();
     } else {
+      // Neue e-card: Vorname und Nachname in zwei eigenen Zeilen unter der SV-Nummer; ältere Karten: "Titel Vorname Nachname" in einer Zeile
+      const TIT = /^(dr|mag|ing|di|dipl|prof|mmag|bsc|msc|ba|ma|mag\.a|dr\.in|ing\.in)\.?a?$/i;
       const idx = lines.findIndex(l => /\d{4}\s?\d{6}/.test(fixDigits(l)));
-      const pool = lines.slice(0, idx > 0 ? idx : lines.length).map(clean).filter(nameish).filter(s => /\s/.test(s));
-      const parts = (pool[pool.length - 1] || '').split(/\s+/).filter(p => !/^(dr|mag|ing|di|dipl|prof|mmag|bsc|msc|ba|ma|mag\.a)\.?a?$/i.test(p.replace(/\.$/, '')));
-      if (parts.length >= 2) { out.nachname = parts[parts.length - 1]; out.vorname = parts.slice(0, -1).join(' '); }
+      const nl = lines.map(l => clean(l.split(/\s{2,}/)[0])).map((l, i) => ({ l, i }))
+        .filter(x => nameLoose(x.l) && !LABEL.test(x.l) && !/kartenfolge|serviceline|wenn|weh tut|card/i.test(x.l));
+      const after = nl.filter(x => idx < 0 || x.i > idx);
+      const pool = after.length ? after : nl;
+      const pair = pool.findIndex((x, k) => pool[k + 1] && pool[k + 1].i - x.i <= 2);
+      if (pair >= 0) {
+        out.vorname = pool[pair].l.split(/\s+/).filter(p => !TIT.test(p)).join(' ');
+        out.nachname = pool[pair + 1].l;
+      } else if (pool.length) {
+        const parts = pool[pool.length - 1].l.split(/\s+/).filter(p => !TIT.test(p));
+        if (parts.length >= 2) { out.nachname = parts[parts.length - 1]; out.vorname = parts.slice(0, -1).join(' '); }
+      }
       if (!out.geb && out.svOk) {
         const d = best.slice(4), yy = +d.slice(4), y = (yy > NY2 ? 1900 : 2000) + yy;
         if (okDate(+d.slice(0, 2), +d.slice(2, 4), y)) { out.geb = `${d.slice(0, 2)}.${d.slice(2, 4)}.${y}`; out.gebAusSv = true; }
@@ -331,7 +342,7 @@ const DOCS = (() => {
     const lb = parseLabeled(txt, lines); if (lb) return finish(lb);
     return ec ? finish(ec) : null;
   }
-  const fixI = v => v && mostlyUpper(v) ? v.replace(/l/g, 'I').replace(/0/g, 'O') : v;
+  const fixI = v => { if (!v) return v; if (mostlyUpper(v)) return v.replace(/l/g, 'I').replace(/0/g, 'O'); return v.replace(/(^|[\s\-])l(?=[a-zäöü])/g, '$1I'); };
   function finish(o) { o.nachname = cap(fixI(o.nachname || '')); o.vorname = cap(fixI(o.vorname || '')); return o; }
   return { parse, parseMRZ, svCheck, chk };
 })();
@@ -367,7 +378,7 @@ async function startCam(){
     if(!stream)stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}}});
     const v=$('vid');v.srcObject=stream;await v.play();
     scanning=true;tScan=performance.now();loop();
-  }catch(e){$('camerr').hidden=false;$('camerr').textContent='Kamera nicht verfügbar ('+e.name+'). Bitte „Foto aufnehmen“ verwenden.'}
+  }catch(e){$('camerr').hidden=false;$('camerr').textContent='Kamera nicht verfügbar ('+e.name+'). Bitte „Foto aufnehmen“ verwenden.';$('photobtn').hidden=false}
 }
 function stopCam(){scanning=false;if(stream){for(const t of stream.getTracks())t.stop();stream=null}}
 function renderDocList(){
@@ -429,7 +440,7 @@ function complete(t){
   if(V.mrz)return V.valid||(cntv(V,'nummer')>=2&&cntv(V,'geb')>=2);
   if(t.startsWith('e-card')){
     const sure=strongSv(o)||cntv(V,'sv')>=2;if(!sure)return false;
-    if(o.vorname&&(strongSv(o)||cntv(V,'nachname')>=2))return true;
+    if(o.vorname&&((strongSv(o)&&!V.gebAusSv)||(cntv(V,'nachname')>=2&&cntv(V,'vorname')>=2)))return true;
     if(!grace)grace=performance.now();return performance.now()-grace>2000;
   }
   return cntv(V,'nachname')>=2&&cntv(V,'geb')>=2;
