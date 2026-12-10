@@ -69,6 +69,11 @@ canvas.sig{width:100%;height:200px;border:2px dashed #9AA1AE;border-radius:14px;
 .role.on{background:var(--ink);color:#FFFFFF;border-color:var(--ink)}
 .src{font-size:13px;color:var(--mut)}
 .idl{font-size:15px;padding:8px 0;border-top:1px solid var(--line)}
+.sugg{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.sugg button{border:1.5px dashed #5B6474;background:#FFFFFF;border-radius:10px;min-height:40px;padding:4px 12px;font:600 15px Plex,Arial,sans-serif;color:var(--ink);cursor:pointer}
+.ptag{display:inline-block;background:var(--ink);color:#FFFFFF;border-radius:8px;padding:2px 10px;font-size:14px;font-weight:700;margin-right:8px;vertical-align:3px}
+.swap{background:none;border:0;font:600 14px Plex,Arial,sans-serif;color:var(--ink);text-decoration:underline;min-height:40px;cursor:pointer;padding:0}
+.q{font-size:15px;font-weight:600;margin:6px 0 2px}
 [hidden]{display:none!important}
 </style></head><body>
 <div class="wrap">
@@ -107,7 +112,8 @@ canvas.sig{width:100%;height:200px;border:2px dashed #9AA1AE;border-radius:14px;
 <p class="stat" id="stat"></p>
 <div id="people"></div>
 <div class="btns"><button class="btn b2" id="next">Weiter</button><button class="btn b1" id="again">Weitere Karte scannen</button></div>
-<details><summary>Erkannter Text (zur Fehlersuche)</summary><pre id="raw"></pre></details>
+<details><summary>Fehlersuche: Aufbau ohne echte Daten (darf geteilt werden)</summary><pre id="anon"></pre></details>
+<details><summary>Fehlersuche: erkannter Text – enthält echte Daten, nicht teilen</summary><pre id="raw"></pre></details>
 </section>
 
 <section class="card" id="s4" hidden>
@@ -210,6 +216,9 @@ const DOCS = (() => {
   const isPast = x => x.y < NY || (x.y === NY && x.m <= now.getMonth() + 1);
   const LABEL = /^(\d{1,2}\s*[.)]?\s*)?(name|nom|surname|vornamen?|given|pr(é|e)nom|geburts|date|pers(ö|o)nliche|kennnummer|ablauf|g(ü|u)ltig|europ|krankenvers|card|karte|tr(ä|a)ger|e-?card|sozialvers|wenn|serviceline|apotheke|republik|republic|f(ü|u)hrerschein|permis|driving|identity|personalausweis|reisepass|passport|staatsang|nationality|geschlecht|sex|dokument|document|beh(ö|o)rde|authority|unterschrift|signature|ausstell|issu)/i;
   const nameish = s => /^[A-ZÄÖÜß][A-Za-zÄÖÜäöüßéèáàçñ'. \-]{1,60}$/.test(s) && !LABEL.test(s) && !/\d/.test(s) && s.replace(/[^A-Za-zÄÖÜäöüß]/g, '').length >= 2;
+  const nk = s => (s || '').toLowerCase().replace(/[^a-zäöüß]/g, '');
+  const mostlyUpper = t => { const L = t.replace(/[^A-Za-zÄÖÜäöüß]/g, ''); return L.length > 0 && L.replace(/[^A-ZÄÖÜ]/g, '').length / L.length >= 0.7; };
+  const nameLoose = t => /^[A-Za-zÄÖÜäöüßéèáàçñ][A-Za-zÄÖÜäöüßéèáàçñ'. \-]{1,60}$/.test(t) && t.replace(/[^A-Za-zÄÖÜäöüß]/g, '').length >= 2;
   const clean = s => s.replace(/^\d{1,2}\s*[a-c]?\s*[.)]?\s*/, '').trim();
 
   function parseECard(raw, lines) {
@@ -227,27 +236,37 @@ const DOCS = (() => {
     if (!back && !front) return null;
     out.typ = back ? 'e-card / EKVK Rückseite' : 'e-card Vorderseite';
     if (back) {
-      // EKVK: Felder 3 Name, 4 Vornamen, 7 Träger, 8 Kartennummer – Wert in derselben oder der nächsten Zeile
+      // EKVK: Felder 3 Name, 4 Vornamen, 7 Träger – Wert in derselben oder der nächsten Zeile.
+      // Mehrere Felder können in einer Zeile landen ("4 Vornamen MAX 5 Geburtsdatum 02/02/2007") → am nächsten Feld/Datum/Ziffernblock abschneiden.
+      const cut = t => t.split(/\s+(?=\d{1,2}\s*[.)]?\s*[A-Za-zÄÖÜ]{3})|\s+\d{1,2}\s*[\/.\-]\s*\d{1,2}|\s+\d{3,}|\s{3,}/)[0].replace(/^[^A-Za-zÄÖÜ]+/, '').replace(/[^A-Za-zÄÖÜäöüß]+$/, '').trim();
+      const isVal = t => t && !LABEL.test(t) && nameLoose(t);
       const field = (re) => {
         for (let i = 0; i < lines.length; i++) {
           const m = lines[i].match(re); if (!m) continue;
-          const rest = clean(lines[i].slice(m.index + m[0].length).replace(/^[^A-Za-zÄÖÜ0-9]+/, ''));
-          if (rest && !LABEL.test(rest)) return rest;
-          const nx = lines[i + 1] && clean(lines[i + 1]); if (nx && !LABEL.test(nx)) return nx;
+          const rest = cut(lines[i].slice(m.index + m[0].length));
+          if (isVal(rest)) return rest;
+          for (const nx of [lines[i + 1], lines[i + 2]]) { const v = nx && cut(clean(nx)); if (isVal(v)) return v; if (nx && /^\d{1,2}\s*[.)]?\s*[A-Za-z]/.test(nx)) break; }
         }
         return '';
       };
-      const v = field(/(^|\s)4\s*[.)]?\s*(vornamen?|given names?|pr(é|e)noms?)?\b/i) || field(/vornamen?|given names?/i);
-      const n = field(/(^|\s)3\s*[.)]?\s*(name|surname|nom)?\b/i) || field(/(^|\s|\d)name\b(?!n)/i);
-      out.vorname = nameish(v) ? v : '';
-      out.nachname = nameish(n) ? n : '';
-      if (!out.nachname || !out.vorname) {
-        const caps = lines.map(clean).filter(s => nameish(s) && s === s.toUpperCase() && s.length > 2);
-        if (!out.nachname) out.nachname = caps[0] || '';
-        if (!out.vorname) out.vorname = caps.find(c => c !== out.nachname) || '';
+      // Spalten nebeneinander: "3 Name   4 Vornamen" / "MUSTERFRAU   ERIKA"
+      const both = lines.findIndex(l => /name\b(?!n)/i.test(l) && /vornamen?|given/i.test(l));
+      if (both >= 0 && lines[both + 1]) {
+        const v = clean(lines[both + 1]); const cols = v.split(/\s{2,}/).map(cut).filter(isVal);
+        if (cols.length >= 2) { out.nachname = cols[0]; out.vorname = cols[1]; }
+        else { const w = cut(v).split(/\s+/); if (w.length >= 2 && isVal(w[0])) { out.nachname = w[0]; out.vorname = w.slice(1).join(' '); } }
       }
-      const t = field(/(^|\s)7\s*[.)]?\s*|tr(ä|a)gers?|institution/i);
-      out.traeger = /\d{3,}/.test(t) ? t : (lines.find(l => /^\d{4,5}\s*-\s*\S+/.test(l)) || '');
+      if (!out.vorname) out.vorname = field(/(?:^|\s)4\s*[.)]?\s*(?:vornamen?|given names?|pr(?:é|e)noms?)\b[:.]?/i) || field(/vornamen?\b[:.]?|given names?/i);
+      if (!out.nachname) out.nachname = field(/(?:^|\s)3\s*[.)]?\s*(?:name|surname|nom)\b[:.]?/i) || field(/(?:^|\s|\d)name\b(?!n)[:.]?/i);
+      // Rückfall: alle namensartigen Segmente in Großbuchstaben, in Lesereihenfolge
+      const segs = [];
+      for (const l of lines.filter(l => !/\d{3,}/.test(l))) for (const part of l.split(/\s+(?=\d{1,2}\s*[.)]?\s*[A-Za-zÄÖÜ])/)) { const v = cut(clean(part)); if (isVal(v) && mostlyUpper(v) && v.replace(/[^A-Za-zÄÖÜ]/g, '').length > 1) segs.push(v); }
+      const uniq = [...new Set(segs)];
+      if (!out.nachname) out.nachname = uniq[0] || '';
+      if (!out.vorname) out.vorname = uniq.find(c => nk(c) !== nk(out.nachname)) || '';
+      out.kandidaten = uniq.filter(c => nk(c) !== nk(out.nachname) && nk(c) !== nk(out.vorname)).slice(0, 4).map(cap);
+      const t = field(/(?:^|\s)7\s*[.)]?\s*|tr(?:ä|a)gers?|institution/i);
+      out.traeger = (lines.find(l => /^\d{4,5}\s*-\s*\S+/.test(l)) || '').split(/\s{2,}|\s+\d{1,2}\s*[\/.]\s*\d/)[0].trim();
     } else {
       const idx = lines.findIndex(l => /\d{4}\s?\d{6}/.test(fixDigits(l)));
       const pool = lines.slice(0, idx > 0 ? idx : lines.length).map(clean).filter(nameish).filter(s => /\s/.test(s));
@@ -312,7 +331,8 @@ const DOCS = (() => {
     const lb = parseLabeled(txt, lines); if (lb) return finish(lb);
     return ec ? finish(ec) : null;
   }
-  function finish(o) { o.nachname = cap(o.nachname || ''); o.vorname = cap(o.vorname || ''); return o; }
+  const fixI = v => v && mostlyUpper(v) ? v.replace(/l/g, 'I').replace(/0/g, 'O') : v;
+  function finish(o) { o.nachname = cap(fixI(o.nachname || '')); o.vorname = cap(fixI(o.vorname || '')); return o; }
   return { parse, parseMRZ, svCheck, chk };
 })();
 
@@ -322,20 +342,25 @@ const base=new URL('.',location.href).href;
 const SECS=['s0','s1','s2','s3','s4','s5'];
 const show=id=>{for(const s of SECS)$(s).hidden=s!==id;window.scrollTo(0,0)};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let worker=null,stream=null,scanning=false,busy=false,tFlow=0,tScan=0,frames=0,votes={},raws=[],scans=[],people=[];
+let wA=null,wB=null,stream=null,scanning=false,busy=false,tFlow=0,tScan=0,frames=0,votes={},raws=[],scans=[],people=[],grace=0,times=[];
 const setL=(p,t)=>{$('lbar').style.width=Math.round(p*100)+'%';if(t)$('ltxt').textContent=t};
+const WL='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
+// zwei Erkennungs-Prozesse parallel: A liest alles, B nur die maschinenlesbare Zeile (<<<)
 (async()=>{
   try{
-    worker=await Tesseract.createWorker('deu',1,{workerPath:base+'worker.min.js',corePath:base+'core/',langPath:base+'lang/',gzip:true,
-      logger:m=>{if(/load/.test(m.status))setL(.1+.85*(m.progress||0),'Lade Erkennung … '+Math.round((m.progress||0)*100)+' %')}});
-    await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});
+    const opt=lg=>({workerPath:base+'worker.min.js',corePath:base+'core/',langPath:base+'lang/',gzip:true,logger:lg});
+    wA=await Tesseract.createWorker('deu',1,opt(m=>{if(/load/.test(m.status))setL(.05+.8*(m.progress||0),'Lade Erkennung … '+Math.round((m.progress||0)*100)+' %')}));
+    await wA.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});
+    setL(.9,'Fast fertig …');
+    wB=await Tesseract.createWorker('deu',1,opt(()=>{}));
+    await wB.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:WL});
     setL(1,'Erkennung bereit.');$('start').disabled=false;
   }catch(e){setL(0,'Erkennung konnte nicht geladen werden: '+e)}
 })();
 $('start').onclick=()=>{tFlow=performance.now();startCam()};
 
 async function startCam(){
-  votes={};frames=0;$('guide').classList.remove('ok');$('tip').hidden=true;$('camerr').hidden=true;
+  votes={};frames=0;grace=0;times=[];$('guide').classList.remove('ok');$('tip').hidden=true;$('camerr').hidden=true;
   $('ctext').textContent=scans.length?'Nächste Seite oder Karte in den Rahmen halten':'Ausweis oder e-card in den Rahmen halten';
   renderDocList();show('s1');
   try{
@@ -354,11 +379,25 @@ function cropFrame(){
   const cr=c.getBoundingClientRect(),gr=g.getBoundingClientRect(),sc=Math.max(cr.width/vw,cr.height/vh),ox=(cr.width-vw*sc)/2,oy=(cr.height-vh*sc)/2;
   let sx=(gr.left-cr.left-ox)/sc,sy=(gr.top-cr.top-oy)/sc,sw=gr.width/sc,sh=gr.height/sc;const p=.06;sx-=sw*p;sy-=sh*p;sw*=1+2*p;sh*=1+2*p;
   sx=Math.max(0,sx);sy=Math.max(0,sy);sw=Math.min(vw-sx,sw);sh=Math.min(vh-sy,sh);
-  const W=1600,H=Math.round(W*sh/sw),cv=document.createElement('canvas');cv.width=W;cv.height=H;cv.getContext('2d').drawImage(v,sx,sy,sw,sh,0,0,W,H);return cv;
+  const W=Math.min(1400,Math.round(sw)),H=Math.round(W*sh/sw),cv=document.createElement('canvas');cv.width=W;cv.height=H;cv.getContext('2d').drawImage(v,sx,sy,sw,sh,0,0,W,H);return cv;
 }
-function enhance(src,mode,part){
-  const sw=src.width,sh=src.height,y0=part==='bottom'?Math.round(sh*.45):0,hh=sh-y0;
-  const k=Math.min(1,2000/Math.max(sw,hh)),w=Math.round(sw*k),h=Math.round(hh*k);
+// Schräglage schätzen: Winkel, bei dem die Textzeilen am klarsten waagrecht liegen
+function skew(src){
+  const W=300,H=Math.round(W*src.height/src.width),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});
+  let best=-1,ang=0;
+  for(let a=-6;a<=6.01;a+=0.75){
+    x.setTransform(1,0,0,1,0,0);x.fillStyle='#808080';x.fillRect(0,0,W,H);x.translate(W/2,H/2);x.rotate(a*Math.PI/180);x.drawImage(src,-W/2,-H/2,W,H);
+    const d=x.getImageData(0,0,W,H).data,rows=new Float64Array(H-1);
+    for(let y=0;y<H-1;y++){let s=0;for(let i=y*W*4,j=(y+1)*W*4,e=i+W*4;i<e;i+=4,j+=4)s+=Math.abs(d[i+1]-d[j+1]);rows[y]=s}
+    let m=0;for(const v of rows)m+=v;m/=rows.length;let vr=0;for(const v of rows)vr+=(v-m)*(v-m);
+    if(vr>best){best=vr;ang=a}
+  }
+  return ang;
+}
+function enhance(src,mode,part,ang){
+  if(ang){const r=document.createElement('canvas');r.width=src.width;r.height=src.height;const rx=r.getContext('2d');rx.fillStyle='#FFFFFF';rx.fillRect(0,0,r.width,r.height);rx.translate(r.width/2,r.height/2);rx.rotate(ang*Math.PI/180);rx.drawImage(src,-src.width/2,-src.height/2);src=r}
+  const sw=src.width,sh=src.height,y0=part==='bottom'?Math.round(sh*.5):0,hh=sh-y0;
+  const k=Math.min(1,(part==='bottom'?1400:1600)/Math.max(sw,hh)),w=Math.round(sw*k),h=Math.round(hh*k);
   const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});
   if(mode==='rot'){x.translate(w,h);x.rotate(Math.PI)}
   x.drawImage(src,0,y0,sw,hh,0,0,w,h);
@@ -371,70 +410,75 @@ function enhance(src,mode,part){
   for(let i=0,j=0;i<q.length;i+=4,j++){const v=mode==='bin'?(g[j]>thr?255:0):Math.max(0,Math.min(255,(g[j]-lo)*255/r));q[i]=q[i+1]=q[i+2]=v}
   x.putImageData(d,0,0);return c;
 }
-const WL='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
-async function ocr(canvas,mrz){
-  if(mrz)await worker.setParameters({tessedit_char_whitelist:WL});
-  try{return (await worker.recognize(canvas)).data.text}finally{if(mrz)await worker.setParameters({tessedit_char_whitelist:''})}
-}
 const KEYS=['nachname','vorname','geb','sv','traeger','ablauf','nummer','land','nation','geschlecht','adresse'];
 const idOf=o=>o.typ+'|'+(o.nummer||o.sv||'')+'|'+(o.geb||'');
 function vote(o,raw){
-  const t=o.typ,V=votes[t]=votes[t]||{n:0,f:{},raw:''};V.n++;if(raw)V.raw=raw;
+  const t=o.typ,V=votes[t]=votes[t]||{n:0,f:{},raw:'',kand:new Set()};V.n++;if(raw)V.raw=raw;
   for(const k of KEYS){const v=o[k];if(!v||(k==='sv'&&!o.svOk))continue;V.f[k]=V.f[k]||{};V.f[k][v]=(V.f[k][v]||0)+(o.valid?3:1)}
+  for(const c of o.kandidaten||[])V.kand.add(c);
   if(o.valid)V.valid=true;if(o.gekuerzt)V.gekuerzt=true;if(o.gebAusSv)V.gebAusSv=true;if(o.mrz)V.mrz=true;
 }
 const topv=(V,k)=>{const m=V.f[k];return m?Object.entries(m).sort((a,b)=>b[1]-a[1])[0][0]:''};
 const cntv=(V,k)=>{const m=V.f[k];return m?Math.max(...Object.values(m)):0};
-function resultOf(t){const V=votes[t],o={typ:t};for(const k of KEYS)o[k]=topv(V,k);o.svOk=!!o.sv;o.mrz=!!V.mrz;o.valid=!!V.valid;o.gekuerzt=!!V.gekuerzt;o.gebAusSv=!!V.gebAusSv&&!!o.geb;o.raw=V.raw;return o}
+function resultOf(t){const V=votes[t],o={typ:t};for(const k of KEYS)o[k]=topv(V,k);o.svOk=!!o.sv;o.mrz=!!V.mrz;o.valid=!!V.valid;o.gekuerzt=!!V.gekuerzt;o.gebAusSv=!!V.gebAusSv&&!!o.geb;o.raw=V.raw;
+  const nkk=s=>(s||'').toLowerCase().replace(/[^a-zäöüß]/g,'');o.kandidaten=[...V.kand].filter(c=>nkk(c)!==nkk(o.nachname)&&nkk(c)!==nkk(o.vorname)).slice(0,4);return o}
+const strongSv=o=>{const b6=o.geb?o.geb.slice(0,2)+o.geb.slice(3,5)+o.geb.slice(8,10):'';return o.svOk&&b6&&o.sv.replace(' ','').slice(4)===b6};
+// fertig, sobald die Daten sicher sind; fehlt nur der Vorname, wird höchstens 2 s weiter gesucht
 function complete(t){
   const V=votes[t],o=resultOf(t);if(!o.nachname)return false;
   if(V.mrz)return V.valid||(cntv(V,'nummer')>=2&&cntv(V,'geb')>=2);
-  if(t.startsWith('e-card / EKVK')){if(!o.svOk||!o.vorname)return false;const b6=o.geb?o.geb.slice(0,2)+o.geb.slice(3,5)+o.geb.slice(8,10):'';return (b6&&o.sv.replace(' ','').slice(4)===b6)||cntv(V,'sv')>=2&&cntv(V,'nachname')>=2}
-  if(t==='e-card Vorderseite')return cntv(V,'sv')>=2&&cntv(V,'nachname')>=2;
+  if(t.startsWith('e-card')){
+    const sure=strongSv(o)||cntv(V,'sv')>=2;if(!sure)return false;
+    if(o.vorname&&(strongSv(o)||cntv(V,'nachname')>=2))return true;
+    if(!grace)grace=performance.now();return performance.now()-grace>2000;
+  }
   return cntv(V,'nachname')>=2&&cntv(V,'geb')>=2;
 }
 const already=o=>scans.some(s=>idOf(s)===idOf(o));
+const tempId=o=>({typ:o.typ,nummer:o.nummer||'',sv:o.svOk?o.sv:'',geb:o.geb||''});
+function take(o,txt){
+  if(!o)return false;
+  if(already(tempId(o))){$('ctext').textContent='Diese Seite ist schon erfasst – nächste zeigen';return false}
+  vote(o,txt);if(complete(o.typ)&&scanning){accept(resultOf(o.typ));return true}return false;
+}
 async function loop(){
   while(scanning){
-    if(busy||!worker){await new Promise(r=>setTimeout(r,60));continue}
-    const fr=cropFrame();if(!fr){await new Promise(r=>setTimeout(r,120));continue}
-    busy=true;frames++;
+    if(busy||!wA){await new Promise(r=>setTimeout(r,40));continue}
+    const fr=cropFrame();if(!fr){await new Promise(r=>setTimeout(r,100));continue}
+    busy=true;frames++;const t0=performance.now();
     try{
-      const mrzPass=frames%2===0;
-      const txt=await ocr(enhance(fr,frames%4===3?'bin':'norm',mrzPass?'bottom':''),mrzPass);
-      const o=mrzPass?DOCS.parseMRZ(txt):DOCS.parse(txt);
-      if(o){
-        if(already(resultOfTemp(o))){$('ctext').textContent='Diese Seite ist schon erfasst – nächste zeigen';}
-        else{vote(o,txt);if(complete(o.typ)&&scanning){accept(resultOf(o.typ));}}
-      }
-      if(scanning&&performance.now()-tScan>10000)$('tip').hidden=false;
+      const ang=skew(fr);
+      const [ta,tb]=await Promise.all([wA.recognize(enhance(fr,frames%3===0?'bin':'norm','',ang)).then(r=>r.data.text),wB.recognize(enhance(fr,'norm','bottom',ang)).then(r=>r.data.text)]);
+      times.push(Math.round(performance.now()-t0));
+      if(scanning){const m=DOCS.parseMRZ(tb);if(!take(m,tb))take(DOCS.parse(ta),ta)}
+      if(scanning&&performance.now()-tScan>8000)$('tip').hidden=false;
     }catch(e){console.error(e)}
     busy=false;
   }
 }
-function resultOfTemp(o){return {typ:o.typ,nummer:o.nummer||'',sv:o.svOk?o.sv:'',geb:o.geb||''}}
 function accept(o){
   scanning=false;$('guide').classList.add('ok');$('ctext').textContent='✓ '+o.typ+' erkannt';
-  o.sec=(performance.now()-tScan)/1000;scans.push(o);raws.push(o.typ+':\n'+(o.raw||''));
-  setTimeout(()=>{$('hitT').textContent=o.typ;$('hitS').textContent=[o.vorname,o.nachname].filter(Boolean).join(' ')+' · erkannt in '+o.sec.toFixed(1).replace('.',',')+' s';show('s2')},400);
+  o.sec=(performance.now()-tScan)/1000;o.frames=frames;o.times=times.slice();scans.push(o);raws.push(o.typ+':\n'+(o.raw||''));
+  setTimeout(()=>{$('hitT').textContent=o.typ;$('hitS').textContent=[o.vorname,o.nachname].filter(Boolean).join(' ')+' · erkannt in '+o.sec.toFixed(1).replace('.',',')+' s';show('s2')},300);
 }
 $('photo').addEventListener('change',async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
-  scanning=false;$('ctext').textContent='Foto wird gelesen …';tScan=performance.now();votes={};
-  while(busy)await new Promise(r=>setTimeout(r,50));busy=true;
+  scanning=false;$('ctext').textContent='Foto wird gelesen …';tScan=performance.now();votes={};grace=0;times=[];
+  while(busy)await new Promise(r=>setTimeout(r,40));busy=true;
   try{
-    const bmp=await createImageBitmap(f);let found=null;
-    for(const [mode,mrz] of [['norm',true],['norm',false],['bin',true],['bin',false],['rot',true],['rot',false]]){
-      const txt=await ocr(enhance(bmp,mode,''),mrz);const o=mrz?DOCS.parseMRZ(txt):DOCS.parse(txt);
-      if(o){vote(o,txt);const r=resultOf(o.typ);if(complete(o.typ)||(o.valid)){found=r;break}if(!found||(r.nachname&&r.geb))found=r}
+    const bmp0=await createImageBitmap(f),k=Math.min(1,2000/Math.max(bmp0.width,bmp0.height)),bmp=document.createElement('canvas');bmp.width=Math.round(bmp0.width*k);bmp.height=Math.round(bmp0.height*k);bmp.getContext('2d').drawImage(bmp0,0,0,bmp.width,bmp.height);const ang=skew(bmp);let found=null;
+    for(const mode of ['norm','bin','rot']){
+      const [ta,tb]=await Promise.all([wA.recognize(enhance(bmp,mode,'',ang)).then(r=>r.data.text),wB.recognize(enhance(bmp,mode,'bottom',ang)).then(r=>r.data.text)]);
+      for(const [o,t] of [[DOCS.parseMRZ(tb),tb],[DOCS.parse(ta),ta]]){if(!o)continue;vote(o,t);const r=resultOf(o.typ);if(!found||(r.nachname&&r.geb&&(r.svOk||r.mrz)))found=r}
+      if(found&&found.nachname&&found.geb&&(found.valid||strongSv(found)||(found.svOk&&found.vorname)))break;
     }
     busy=false;
-    if(found&&found.nachname)accept(found);else{$('ctext').textContent='Nichts erkannt – bitte nochmal';startCam()}
+    if(found&&found.nachname){scanning=true;accept(found)}else{$('ctext').textContent='Nichts erkannt – bitte nochmal';startCam()}
   }catch(err){busy=false;$('camerr').hidden=false;$('camerr').textContent='Foto konnte nicht gelesen werden: '+err}
 });
 $('more').onclick=startCam;
 $('check').onclick=$('tocheck').onclick=()=>{stopCam();buildPeople();renderCheck()};
-$('manual').onclick=()=>{stopCam();buildPeople();if(!people.length)people.push({role:'Patient:in',f:{},src:[],ids:[]});renderCheck()};
+$('manual').onclick=()=>{stopCam();buildPeople();if(!people.length)people.push({role:'Patient:in',f:{},src:[],ids:[],flags:{},kand:[]});renderCheck()};
 $('again').onclick=()=>{collect();startCam()};
 
 // ---------- Personen zusammenführen ----------
@@ -444,55 +488,68 @@ function samePerson(p,o){
   if(!o.geb||!p.f.geb||o.geb!==p.f.geb)return false;
   const a=nk(o.nachname),b=nk(p.f.nachname);return a&&b&&(a===b||a.startsWith(b)||b.startsWith(a));
 }
+const REL=['Mutter','Vater','andere Obsorge','Hauptversichert','Begleitung'];
+const ageOf=g=>{const m=(g||'').match(/^(\d\d)\.(\d\d)\.(\d{4})$/);if(!m)return 999;return (Date.now()-new Date(+m[3],m[2]-1,+m[1]))/31557600000};
 function buildPeople(){
   const keep=people;people=[];
   for(const o of scans){
     let p=people.find(p=>samePerson(p,o));
-    if(!p){p={role:'',f:{},src:[],ids:[],flags:{}};people.push(p)}
-    p.src.push(o.typ);
+    if(!p){p={role:'',f:{},src:[],ids:[],flags:{},kand:[]};people.push(p)}
+    p.src.push(o.typ);p.kand.push(...(o.kandidaten||[]));
     const prefName=!o.mrz;
-    for(const k of ['nachname','vorname']){const take=o[k]&&(!p.f[k]||(prefName&&p.flags[k+'Mrz']&&(!nk(p.f[k]).startsWith(nk(o[k]))||nk(p.f[k])===nk(o[k]))));if(take){p.f[k]=o[k];p.flags[k+'Mrz']=o.mrz?(o.gekuerzt?'k':'m'):''}}
+    for(const k of ['nachname','vorname']){const tk=o[k]&&(!p.f[k]||(prefName&&p.flags[k+'Mrz']&&(!nk(p.f[k]).startsWith(nk(o[k]))||nk(p.f[k])===nk(o[k]))));if(tk){p.f[k]=o[k];p.flags[k+'Mrz']=o.mrz?(o.gekuerzt?'k':'m'):''}}
     for(const k of ['geb','sv','traeger','geschlecht','nation','adresse']){if(o[k]&&(!p.f[k]||(k==='geb'&&p.flags.gebAusSv&&!o.gebAusSv))){p.f[k]=o[k];if(k==='geb')p.flags.gebAusSv=o.gebAusSv}}
     if(o.typ.startsWith('e-card')&&o.ablauf)p.f.ecardAblauf=o.ablauf;
     if(!o.typ.startsWith('e-card')&&(o.nummer||o.ablauf))p.ids.push({typ:o.typ,land:o.land||'',nummer:o.nummer||'',ablauf:o.ablauf||''});
   }
-  // Rollen: jüngste Person = Patient:in, Erwachsene = Elternteil (nur wenn Patient:in < 18)
-  const age=p=>{const m=(p.f.geb||'').match(/^(\d\d)\.(\d\d)\.(\d{4})$/);if(!m)return 999;return (Date.now()-new Date(+m[3],m[2]-1,+m[1]))/31557600000};
-  const sorted=[...people].sort((a,b)=>age(a)-age(b));
-  sorted.forEach((p,i)=>{const old=keep.find(k=>samePerson(k,{sv:p.f.sv,geb:p.f.geb,nachname:p.f.nachname}));p.role=old?.role||(i===0?'Patient:in':(age(sorted[0])<18?'Elternteil':'Begleitperson'))});
-  people.forEach(p=>p.age=age(p));
-  people.sort((a,b)=>ROLES.indexOf(a.role)-ROLES.indexOf(b.role));
+  people.forEach(p=>{p.age=ageOf(p.f.geb);p.kand=[...new Set(p.kand)].filter(c=>nk(c)!==nk(p.f.nachname)&&nk(c)!==nk(p.f.vorname))});
+  // Patient:in = wer schon als Patient:in markiert war, sonst die jüngste Person
+  const old=keep.find(k=>k.role==='Patient:in');
+  let pat=old&&people.find(p=>samePerson(p,{sv:old.f.sv,geb:old.f.geb,nachname:old.f.nachname}));
+  if(!pat)pat=[...people].sort((a,b)=>a.age-b.age)[0];
+  for(const p of people){
+    if(p===pat){p.role='Patient:in';continue}
+    const o=keep.find(k=>samePerson(p,{sv:k.f.sv,geb:k.f.geb,nachname:k.f.nachname}));
+    p.role=o&&o.role!=='Patient:in'?o.role:(pat&&pat.age<18&&p.age>=18?(p.f.geschlecht==='weiblich'?'Mutter':p.f.geschlecht==='männlich'?'Vater':''):'');
+  }
+  people.sort((a,b)=>(a.role==='Patient:in'?0:1)-(b.role==='Patient:in'?0:1));
 }
-const MRZT=f=>f==='k'?'aus Ausweiszeile – abgekürzt, bitte ergänzen':f==='m'?'aus Ausweiszeile – Umlaute und Bindestriche prüfen':'';
-const ROLES=['Patient:in','Elternteil','Hauptversichert','Begleitperson'];
 function ageTxt(g){const m=(g||'').match(/^(\d\d)\.(\d\d)\.(\d{4})$/);if(!m)return '';const n=new Date();let y=n.getFullYear()-m[3],mo=n.getMonth()+1-m[2];if(n.getDate()<+m[1])mo--;if(mo<0){y--;mo+=12}return y>=0&&y<130?`${y} J. ${mo} M.`:''}
 const expired=d=>{const m=(d||'').match(/^(\d\d)\.(\d\d)\.(\d{4})$/);return m&&new Date(+m[3],m[2]-1,+m[1])<new Date()};
+const MRZT=f=>f==='k'?'aus Ausweiszeile – abgekürzt, bitte ergänzen':f==='m'?'aus Ausweiszeile – Umlaute und Bindestriche prüfen':'';
 function renderCheck(){
+  const pat=people.find(p=>p.role==='Patient:in');
   const html=people.map((p,pi)=>{
-    const pat=p.role==='Patient:in';
-    const F=[['nachname','Nachname',p.f.nachname,MRZT(p.flags?.nachnameMrz),true],['vorname','Vorname',p.f.vorname,MRZT(p.flags?.vornameMrz),true],
-      ['geb','Geburtsdatum',p.f.geb,(ageTxt(p.f.geb)+(p.flags?.gebAusSv?' · aus SV-Nr. abgeleitet':'')),true],
-      ['sv','Versicherungsnummer',p.f.sv,p.f.sv?'Prüfziffer stimmt':'',pat],['traeger','Versicherungsträger',p.f.traeger,'',false],
+    const isPat=p.role==='Patient:in';
+    const F=[['nachname','Nachname',p.f.nachname,MRZT(p.flags.nachnameMrz),true],['vorname','Vorname',p.f.vorname,MRZT(p.flags.vornameMrz),true],
+      ['geb','Geburtsdatum',p.f.geb,(ageTxt(p.f.geb)+(p.flags.gebAusSv?' · aus SV-Nr. abgeleitet':'')),true],
+      ['sv','Versicherungsnummer',p.f.sv,p.f.sv?'Prüfziffer stimmt':'',isPat],['traeger','Versicherungsträger',p.f.traeger,'',false],
       ['geschlecht','Geschlecht (laut Ausweis)',p.f.geschlecht,'',false],['nation','Staatsangehörigkeit',p.f.nation,'',false],['adresse','Adresse',p.f.adresse,'',false]]
       .filter(([k,,v,,req])=>v||req);
     const ids=(p.ids||[]).map(d=>`<div class="idl">${esc(d.typ)}${d.land?' '+esc(d.land):''}${d.nummer?' · Nr. '+esc(d.nummer):''}${d.ablauf?' · gültig bis '+esc(d.ablauf):''}${expired(d.ablauf)?' <span class="miss">abgelaufen</span>':''}</div>`).join('')
       +(p.f.ecardAblauf&&expired(p.f.ecardAblauf)?'<div class="idl">e-card <span class="miss">abgelaufen</span></div>':'');
-    return `<div class="person"><div class="ph"><b>${esc([p.f.vorname,p.f.nachname].filter(Boolean).join(' ')||'Person '+(pi+1))}</b><span class="src">aus: ${esc(p.src.join(', ')||'Hand')}</span></div>
-    <div class="roles">${ROLES.map(r=>`<button class="role${p.role===r?' on':''}" data-p="${pi}" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div>
-    ${F.map(([k,l,v,x])=>`<div class="f"><label for="v_${pi}_${k}"><span>${esc(l)}${x?' · '+esc(x):''}</span>${v?(x&&x.startsWith('aus Ausweiszeile')?'<span class="miss">prüfen</span>':'<span class="ok">✓</span>'):'<span class="miss">fehlt</span>'}</label><input id="v_${pi}_${k}" data-p="${pi}" data-k="${k}" value="${esc(v)}" autocomplete="off"></div>`).join('')}${ids}</div>`;
+    const head=isPat?`<span class="ptag">Patient:in</span>`:'';
+    const rel=isPat?'':`<p class="q">Wer ist das für ${esc(pat?.f.vorname||'die Patientin / den Patienten')}?</p><div class="roles">${REL.map(r=>`<button class="role${p.role===r?' on':''}" data-p="${pi}" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div><button class="swap" data-swap="${pi}">Diese Person ist die Patientin / der Patient</button>`;
+    const fields=F.map(([k,l,v,x])=>{
+      const sug=(k==='vorname'||k==='nachname')&&!v&&p.kand.length?`<div class="sugg">${p.kand.map(c=>`<button data-p="${pi}" data-k="${k}" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`:'';
+      return `<div class="f"><label for="v_${pi}_${k}"><span>${esc(l)}${x?' · '+esc(x):''}</span>${v?(x&&x.startsWith('aus Ausweiszeile')?'<span class="miss">prüfen</span>':'<span class="ok">✓</span>'):'<span class="miss">fehlt</span>'}</label><input id="v_${pi}_${k}" data-p="${pi}" data-k="${k}" value="${esc(v)}" autocomplete="off">${sug}</div>`}).join('');
+    return `<div class="person"><div class="ph"><b>${head}${esc([p.f.vorname,p.f.nachname].filter(Boolean).join(' ')||'Person '+(pi+1))}</b><span class="src">aus: ${esc(p.src.join(', ')||'Hand')}</span></div>${rel}${fields}${ids}</div>`;
   }).join('');
   $('people').innerHTML=html;
-  const pat=people.find(p=>p.role==='Patient:in');
-  const kid=pat&&pat.age<14,parent=people.some(p=>p.role==='Elternteil');
-  $('stat').textContent=`${scans.length} ${scans.length===1?'Dokument':'Dokumente'} · ${people.length} ${people.length===1?'Person':'Personen'}`+(kid&&!parent?' · Kind unter 14: Ausweis eines Elternteils fehlt noch':'');
+  const kid=pat&&pat.age<14,guardian=people.some(p=>['Mutter','Vater','andere Obsorge'].includes(p.role));
+  const t=scans.map(s=>s.sec.toFixed(1).replace('.',',')+' s').join(' + ');
+  $('stat').textContent=`${scans.length} ${scans.length===1?'Dokument':'Dokumente'}${t?' · erkannt in '+t:''}`+(kid&&!guardian?' · Kind unter 14: Ausweis oder e-card eines Elternteils fehlt noch':'');
   $('raw').textContent=raws.join('\n\n');
-  for(const b of document.querySelectorAll('.role'))b.onclick=()=>{collect();const p=people[+b.dataset.p];if(b.dataset.r==='Patient:in')people.forEach(q=>{if(q.role==='Patient:in')q.role=''});p.role=b.dataset.r;renderCheck()};
+  $('anon').textContent=raws.map(r=>r.replace(/[A-ZÄÖÜ]/g,'A').replace(/[a-zäöüß]/g,'a').replace(/\d/g,'9')).join('\n\n')+'\n\nBilder: '+scans.map(s=>s.frames+' in '+(s.times||[]).join('/')+' ms').join(' · ');
+  for(const b of document.querySelectorAll('.role'))b.onclick=()=>{collect();people[+b.dataset.p].role=b.dataset.r;renderCheck()};
+  for(const b of document.querySelectorAll('.swap'))b.onclick=()=>{collect();const p=people[+b.dataset.swap];for(const q of people)if(q.role==='Patient:in')q.role='';p.role='Patient:in';people.sort((a,b)=>(a.role==='Patient:in'?0:1)-(b.role==='Patient:in'?0:1));renderCheck()};
+  for(const b of document.querySelectorAll('.sugg button'))b.onclick=()=>{collect();const p=people[+b.dataset.p];p.f[b.dataset.k]=b.dataset.v;p.kand=p.kand.filter(c=>c!==b.dataset.v);renderCheck()};
   show('s3');
 }
 function collect(){for(const i of document.querySelectorAll('#people input[data-k]')){const p=people[+i.dataset.p];if(p)p.f[i.dataset.k]=i.value.trim()}}
 $('next').onclick=()=>{collect();const pat=people.find(p=>p.role==='Patient:in');const kid=pat&&pat.age<14;
-  const signer=kid?people.find(p=>p.role==='Elternteil'):pat;
-  $('signer').textContent=signer?`Unterschrift: ${[signer.f.vorname,signer.f.nachname].join(' ')}${kid?' für '+pat.f.vorname:''}`:(kid?'Unterschrift durch einen Elternteil':'');
+  const signer=kid?people.find(p=>['Mutter','Vater','andere Obsorge'].includes(p.role)):pat;
+  $('signer').textContent=signer?`Unterschrift: ${[signer.f.vorname,signer.f.nachname].filter(Boolean).join(' ')}${kid?' ('+signer.role+') für '+(pat.f.vorname||''):''}`:(kid?'Unterschrift durch einen Elternteil':'');
   show('s4');sizeSig()};
 
 // ---------- Unterschrift ----------
