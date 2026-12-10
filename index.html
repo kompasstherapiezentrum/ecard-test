@@ -74,10 +74,12 @@ canvas.sig{width:100%;height:200px;border:2px dashed #9AA1AE;border-radius:14px;
 .ptag{display:inline-block;background:var(--ink);color:#FFFFFF;border-radius:8px;padding:2px 10px;font-size:14px;font-weight:700;margin-right:8px;vertical-align:3px}
 .swap{background:none;border:0;font:600 14px Plex,Arial,sans-serif;color:var(--ink);text-decoration:underline;min-height:40px;cursor:pointer;padding:0}
 .q{font-size:15px;font-weight:600;margin:6px 0 2px}
+.diag{font-size:13px;color:var(--mut);margin-top:8px;font-variant-numeric:tabular-nums}
+.live{font-size:12px;line-height:1.35;color:var(--mut);background:var(--bg);border-radius:8px;padding:8px;margin:6px 0 0;max-height:150px;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
 [hidden]{display:none!important}
 </style></head><body>
 <div class="wrap">
-<div class="top"><span><b>Test</b> · Ausweise erkennen · <b>Version 4</b></span><span>Alles bleibt auf diesem iPad – nichts wird gespeichert oder verschickt.</span></div>
+<div class="top"><span><b>Test</b> · Ausweise erkennen · <b>Version 5</b></span><span>Alles bleibt auf diesem iPad – nichts wird gespeichert oder verschickt.</span></div>
 
 <section class="card" id="s0">
 <div class="cap">Vorbereitung</div>
@@ -92,6 +94,9 @@ canvas.sig{width:100%;height:200px;border:2px dashed #9AA1AE;border-radius:14px;
 <section class="card" id="s1" hidden>
 <div class="cap" id="s1cap">1 · Ausweise scannen</div>
 <div class="cam"><video id="vid" playsinline muted autoplay></video><div class="guide" id="guide"></div><div class="ctext" id="ctext">Ausweis oder e-card in den Rahmen halten</div></div>
+<div class="chips"><span class="chip" id="kSv">SV-Nr. / Ausweis-Nr.</span><span class="chip" id="kName">Name</span><span class="chip" id="kGeb">Geburtsdatum</span></div>
+<div class="diag" id="diag">Kamera startet …</div>
+<pre class="live" id="live"></pre>
 <div class="tip" id="tip" hidden>Tipp: Karte näher halten, bis sie den Rahmen ausfüllt, und kurz ruhig halten. Spiegelung vermeiden (Karte leicht kippen). Beim Pass die Seite mit dem Foto zeigen.</div>
 <div class="doclist" id="doclist"></div>
 <div class="row2" style="margin-top:14px"><label class="btn b1" for="photo" id="photobtn" hidden>Foto aufnehmen</label><button class="btn b1" id="manual">Selbst eintippen</button></div>
@@ -271,7 +276,9 @@ const DOCS = (() => {
       // Neue e-card: Vorname und Nachname in zwei eigenen Zeilen unter der SV-Nummer; ältere Karten: "Titel Vorname Nachname" in einer Zeile
       const TIT = /^(dr|mag|ing|di|dipl|prof|mmag|bsc|msc|ba|ma|mag\.a|dr\.in|ing\.in)\.?a?$/i;
       const idx = lines.findIndex(l => /\d{4}\s?\d{6}/.test(fixDigits(l)));
-      const nl = lines.map(l => clean(l.split(/\s{2,}/)[0])).map((l, i) => ({ l, i }))
+      // Störzeichen aus dem Hintergrundmuster entfernen: nur Wörter behalten, die wie Namensteile aussehen
+      const tidy = l => clean(l.split(/\s{2,}/)[0]).split(/\s+/).map(w => w.replace(/^[^A-Za-zÄÖÜäöüß]+|[^A-Za-zÄÖÜäöüß.]+$/g, '')).filter(w => /^[A-ZÄÖÜa-zäöüß][A-Za-zÄÖÜäöüßéèáàçñ'\-]*\.?$/.test(w) && w.replace(/[^A-Za-zÄÖÜäöüß]/g, '').length >= 2 && /^[A-ZÄÖÜIl]/.test(w)).join(' ');
+      const nl = lines.map(l => tidy(l)).map((l, i) => ({ l, i }))
         .filter(x => nameLoose(x.l) && !LABEL.test(x.l) && !/kartenfolge|serviceline|wenn|weh tut|card/i.test(x.l));
       const after = nl.filter(x => idx < 0 || x.i > idx);
       const pool = after.length ? after : nl;
@@ -369,9 +376,10 @@ const WL='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
   }catch(e){setL(0,'Erkennung konnte nicht geladen werden: '+e)}
 })();
 $('start').onclick=()=>{tFlow=performance.now();startCam()};
+if(location.search.includes('debug'))window.__t={cropFrame:()=>cropFrame(),enhance:(c,m,pt,a)=>enhance(c,m,pt,a),skew:c=>skew(c)};
 
 async function startCam(){
-  votes={};frames=0;grace=0;times=[];$('guide').classList.remove('ok');$('tip').hidden=true;$('camerr').hidden=true;
+  votes={};frames=0;grace=0;times=[];$('guide').classList.remove('ok');for(const k of ['kSv','kName','kGeb'])$(k).classList.remove('on');$('live').textContent='';$('diag').textContent='Kamera startet …';$('tip').hidden=true;$('camerr').hidden=true;
   $('ctext').textContent=scans.length?'Nächste Seite oder Karte in den Rahmen halten':'Ausweis oder e-card in den Rahmen halten';
   renderDocList();show('s1');
   try{
@@ -408,12 +416,12 @@ function skew(src){
 function enhance(src,mode,part,ang){
   if(ang){const r=document.createElement('canvas');r.width=src.width;r.height=src.height;const rx=r.getContext('2d');rx.fillStyle='#FFFFFF';rx.fillRect(0,0,r.width,r.height);rx.translate(r.width/2,r.height/2);rx.rotate(ang*Math.PI/180);rx.drawImage(src,-src.width/2,-src.height/2);src=r}
   const sw=src.width,sh=src.height,y0=part==='bottom'?Math.round(sh*.5):0,hh=sh-y0;
-  const k=Math.min(1,(part==='bottom'?1400:1600)/Math.max(sw,hh)),w=Math.round(sw*k),h=Math.round(hh*k);
+  const k=Math.min(2,Math.max(part==='bottom'?1:1.5,1500/sw),2400/Math.max(sw,hh)),w=Math.round(sw*k),h=Math.round(hh*k);
   const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});
   if(mode==='rot'){x.translate(w,h);x.rotate(Math.PI)}
-  x.drawImage(src,0,y0,sw,hh,0,0,w,h);
+  x.imageSmoothingQuality='high';x.drawImage(src,0,y0,sw,hh,0,0,w,h);
   const d=x.getImageData(0,0,w,h),q=d.data,n=w*h,g=new Uint8Array(n),hist=new Array(256).fill(0);
-  for(let i=0,j=0;i<q.length;i+=4,j++){const v=(q[i]*.3+q[i+1]*.59+q[i+2]*.11)|0;g[j]=v;hist[v]++}
+  const gch=mode!=='lum';for(let i=0,j=0;i<q.length;i+=4,j++){const v=gch?q[i+1]:(q[i]*.3+q[i+1]*.59+q[i+2]*.11)|0;g[j]=v;hist[v]++}
   let lo=0,hi=255,acc=0;for(;lo<255&&(acc+=hist[lo])<n*.01;lo++);acc=0;for(;hi>0&&(acc+=hist[hi])<n*.01;hi--);
   let thr=128;
   if(mode==='bin'){let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];let sB=0,wB=0,best=0;for(let t=0;t<256;t++){wB+=hist[t];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=t*hist[t];const mB=sB/wB,mF=(sum-sB)/wF,b=wB*wF*(mB-mF)**2;if(b>best){best=b;thr=t}}}
@@ -425,11 +433,11 @@ const KEYS=['nachname','vorname','geb','sv','traeger','ablauf','nummer','land','
 const idOf=o=>o.typ+'|'+(o.nummer||o.sv||'')+'|'+(o.geb||'');
 function vote(o,raw){
   const t=o.typ,V=votes[t]=votes[t]||{n:0,f:{},raw:'',kand:new Set()};V.n++;if(raw)V.raw=raw;
-  for(const k of KEYS){const v=o[k];if(!v||(k==='sv'&&!o.svOk))continue;V.f[k]=V.f[k]||{};V.f[k][v]=(V.f[k][v]||0)+(o.valid?3:1)}
+  V.d=V.d||{};for(const k of KEYS){const v=o[k];if(!v||(k==='sv'&&!o.svOk))continue;if((k==='nachname'||k==='vorname')&&t.startsWith('e-card')&&!o.svOk)continue;const key=(k==='nachname'||k==='vorname')?v.toLowerCase().replace(/[^a-zäöüß]/g,'').replace(/^l/,'i'):v;V.f[k]=V.f[k]||{};V.f[k][key]=(V.f[k][key]||0)+(o.valid?3:1);V.d[k+'|'+key]=v}
   for(const c of o.kandidaten||[])V.kand.add(c);
   if(o.valid)V.valid=true;if(o.gekuerzt)V.gekuerzt=true;if(o.gebAusSv)V.gebAusSv=true;if(o.mrz)V.mrz=true;
 }
-const topv=(V,k)=>{const m=V.f[k];return m?Object.entries(m).sort((a,b)=>b[1]-a[1])[0][0]:''};
+const topv=(V,k)=>{const m=V.f[k];if(!m)return '';const key=Object.entries(m).sort((a,b)=>b[1]-a[1])[0][0];return (V.d&&V.d[k+'|'+key])||key};
 const cntv=(V,k)=>{const m=V.f[k];return m?Math.max(...Object.values(m)):0};
 function resultOf(t){const V=votes[t],o={typ:t};for(const k of KEYS)o[k]=topv(V,k);o.svOk=!!o.sv;o.mrz=!!V.mrz;o.valid=!!V.valid;o.gekuerzt=!!V.gekuerzt;o.gebAusSv=!!V.gebAusSv&&!!o.geb;o.raw=V.raw;
   const nkk=s=>(s||'').toLowerCase().replace(/[^a-zäöüß]/g,'');o.kandidaten=[...V.kand].filter(c=>nkk(c)!==nkk(o.nachname)&&nkk(c)!==nkk(o.vorname)).slice(0,4);return o}
@@ -439,9 +447,9 @@ function complete(t){
   const V=votes[t],o=resultOf(t);if(!o.nachname)return false;
   if(V.mrz)return V.valid||(cntv(V,'nummer')>=2&&cntv(V,'geb')>=2);
   if(t.startsWith('e-card')){
-    const sure=strongSv(o)||cntv(V,'sv')>=2;if(!sure)return false;
-    if(o.vorname&&((strongSv(o)&&!V.gebAusSv)||(cntv(V,'nachname')>=2&&cntv(V,'vorname')>=2)))return true;
-    if(!grace)grace=performance.now();return performance.now()-grace>2000;
+    if(!o.svOk)return false;
+    if(o.vorname&&((strongSv(o)&&!V.gebAusSv&&cntv(V,'sv')>=1)||(cntv(V,'nachname')>=2&&cntv(V,'vorname')>=2)))return true;
+    if(!grace)grace=performance.now();return performance.now()-grace>2500&&!!o.vorname||performance.now()-grace>4000;
   }
   return cntv(V,'nachname')>=2&&cntv(V,'geb')>=2;
 }
@@ -459,13 +467,24 @@ async function loop(){
     busy=true;frames++;const t0=performance.now();
     try{
       const ang=skew(fr);
-      const [ta,tb]=await Promise.all([wA.recognize(enhance(fr,frames%3===0?'bin':'norm','',ang)).then(r=>r.data.text),wB.recognize(enhance(fr,'norm','bottom',ang)).then(r=>r.data.text)]);
+      const [ta,tb]=await Promise.all([wA.recognize(enhance(fr,['lum','norm','lum','bin'][frames%4],'',ang)).then(r=>r.data.text),wB.recognize(enhance(fr,'norm','bottom',ang)).then(r=>r.data.text)]);
       times.push(Math.round(performance.now()-t0));
       if(scanning){const m=DOCS.parseMRZ(tb);if(!take(m,tb))take(DOCS.parse(ta),ta)}
+      liveStatus(ta,tb);
       if(scanning&&performance.now()-tScan>8000)$('tip').hidden=false;
     }catch(e){console.error(e)}
     busy=false;
   }
+}
+const anon=t=>t.replace(/[A-ZÄÖÜ]/g,'A').replace(/[a-zäöüß]/g,'a').replace(/\d/g,'9');
+function liveStatus(ta,tb){
+  const v=$('vid'),avg=times.length?times.slice(-5).reduce((a,b)=>a+b,0)/Math.min(5,times.length):0;
+  let best=null;for(const t in votes){const r=resultOf(t);if(!best||(r.svOk||r.mrz)&&!(best.svOk||best.mrz))best=r}
+  $('kSv').classList.toggle('on',!!best&&(best.svOk||(best.mrz&&!!best.nummer)));
+  $('kName').classList.toggle('on',!!best&&!!best.nachname&&!!best.vorname);
+  $('kGeb').classList.toggle('on',!!best&&!!best.geb);
+  $('diag').textContent=`Kamera ${v.videoWidth}×${v.videoHeight} · Bild ${frames} · ${(avg/1000).toFixed(1).replace('.',',')} s pro Bild${best?' · erkannt: '+best.typ:' · noch kein Ausweis erkannt'}`;
+  $('live').textContent=anon(ta.split('\n').filter(l=>l.trim()).slice(0,10).join('\n'));
 }
 function accept(o){
   scanning=false;$('guide').classList.add('ok');$('ctext').textContent='✓ '+o.typ+' erkannt';
