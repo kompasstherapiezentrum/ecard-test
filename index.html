@@ -71,6 +71,7 @@ canvas.sig{width:100%;height:200px;border:2px dashed #9AA1AE;border-radius:14px;
 .idl{font-size:15px;padding:8px 0;border-top:1px solid var(--line)}
 .sugg{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center}
 .sugg button{border:1.5px dashed #5B6474;background:#FFFFFF;border-radius:10px;min-height:40px;padding:4px 12px;font:600 15px Plex,Arial,sans-serif;color:var(--ink);cursor:pointer}
+.ptag2{background:#FFFFFF!important;color:var(--ink)!important;border:1.5px solid var(--ink)}
 .ptag{display:inline-block;background:var(--ink);color:#FFFFFF;border-radius:8px;padding:2px 10px;font-size:14px;font-weight:700;margin-right:8px;vertical-align:3px}
 .swap{background:none;border:0;font:600 14px Plex,Arial,sans-serif;color:var(--ink);text-decoration:underline;min-height:40px;cursor:pointer;padding:0}
 .q{font-size:15px;font-weight:600;margin:6px 0 2px}
@@ -84,7 +85,7 @@ button.btn[disabled]{opacity:.5}
 [hidden]{display:none!important}
 </style></head><body>
 <div class="wrap">
-<div class="top"><span><b>Test</b> · Ausweise erkennen · <b>Version 9.1</b></span><span>Alles bleibt auf diesem iPad – nichts wird gespeichert oder verschickt.</span></div>
+<div class="top"><span><b>Test</b> · Ausweise erkennen · <b>Version 9.2</b></span><span>Alles bleibt auf diesem iPad – nichts wird gespeichert oder verschickt.</span></div>
 
 <section class="card" id="s0">
 <div class="cap">Vorbereitung</div>
@@ -129,6 +130,7 @@ button.btn[disabled]{opacity:.5}
 <h1>Stimmt das?</h1>
 <p class="stat" id="stat"></p>
 <div id="people"></div>
+<p class="err" id="chkerr" hidden></p>
 <div class="btns"><button class="btn b2" id="next">Weiter</button><button class="btn b1" id="again">Weitere Karte scannen</button></div>
 <details><summary>Fehlersuche: Aufbau ohne echte Daten (darf geteilt werden)</summary><pre id="anon"></pre></details>
 <details><summary>Fehlersuche: erkannter Text – enthält echte Daten, nicht teilen</summary><pre id="raw"></pre></details>
@@ -1234,7 +1236,8 @@ const nk=s=>(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replac
 const simN=(a,b)=>{const x=DOCS.shape(a||''),y=DOCS.shape(b||'');if(!x||!y)return false;return x===y||x.startsWith(y)||y.startsWith(x)||DOCS.lev(x,y)<=Math.max(1,Math.min(x.length,y.length)*.25|0)};
 const sameDoc=(a,b)=>(!!a.sv&&a.sv===b.sv)||(!!a.grp&&a.grp===b.grp)||(!!a.geb&&a.geb===b.geb&&simN(a.nachname,b.nachname))||((!a.geb||!b.geb)&&simN(a.nachname,b.nachname)&&simN(a.vorname,b.vorname));
 function samePerson(p,o){return (p.docs||[]).some(d=>sameDoc(d,o))||(!!o.sv&&p.f.sv===o.sv)}
-const REL=['Mutter','Vater','andere Obsorge','Hauptversichert','zahlt (Kontoinhaber:in)','Begleitung'];
+// Beziehung zur Patientin / zum Patienten; Erziehungsberechtigung wird bei Minderjährigen immer extra abgefragt
+const REL=['Mutter','Vater','Oma','Opa','Tante','Onkel','Geschwister','Partner:in','andere Person'];
 const ageOf=g=>{const m=(g||'').match(/^(\d\d)\.(\d\d)\.(\d{4})$/);if(!m)return 999;return (Date.now()-new Date(+m[3],m[2]-1,+m[1]))/31557600000};
 // alle Lesungen aller Karten einer Person zusammen: jede Karte zählt, sichere Karten doppelt
 function pooledName(docs,k){
@@ -1286,7 +1289,7 @@ function buildPeople(){
   for(const b of banks){
     let p=people.find(q=>simN(q.f.nachname,b.nachname)&&(!b.vorname||simN(q.f.vorname,b.vorname)||nk(q.f.vorname).slice(0,3)===nk(b.vorname).slice(0,3)));
     if(!p&&!b.nachname&&people.length===1)p=people[0];
-    if(!p){p={role:'zahlt (Kontoinhaber:in)',f:{},src:[],ids:[],flags:{},kand:[],warn:[],docs:[],grps:new Set(),fixed:true};people.push(p)}
+    if(!p){p={role:'',pays:true,f:{},src:[],ids:[],flags:{},kand:[],warn:[],docs:[],grps:new Set(),fixed:true};people.push(p)}
     p.docs.push(b);p.src.push('Bankkarte');p.f.iban=p.f.iban||b.iban;p.f.bic=p.f.bic||b.bic;
     if(b.karte)p.ids.push({typ:b.karte,land:'',nummer:'',ablauf:b.kartenAblauf?'01.'+b.kartenAblauf.replace('/','.20'):'',bankAblauf:b.kartenAblauf});
     personNames(p);
@@ -1296,14 +1299,16 @@ function buildPeople(){
     if(p.f.sv&&p.f.geb&&!p.flags.gebAusSv){const b6=p.f.geb.slice(0,2)+p.f.geb.slice(3,5)+p.f.geb.slice(8,10);if(p.f.sv.replace(' ','').slice(4)!==b6)p.warn.push('SV-Nummer enthält ein anderes Geburtsdatum – kommt vor, bitte kurz prüfen');}
   }
   for(let i=0;i<people.length;i++)for(let j=i+1;j<people.length;j++){const a=people[i],b=people[j];if(nk(a.f.nachname)===nk(b.f.nachname)&&nk(a.f.vorname)===nk(b.f.vorname)&&a.f.geb&&b.f.geb)a.warn.push('Gleicher Name wie eine weitere Person, aber anderes Geburtsdatum – bitte prüfen')}
+  const was=p=>keep.find(k=>samePerson(p,{sv:k.f.sv,geb:k.f.geb,nachname:k.f.nachname,vorname:k.f.vorname}));
   const old=keep.find(k=>k.role==='Patient:in');
   let pat=old&&people.find(p=>samePerson(p,{sv:old.f.sv,geb:old.f.geb,nachname:old.f.nachname,vorname:old.f.vorname}));
-  if(!pat)pat=[...people].filter(p=>!p.fixed).sort((a,b)=>a.age-b.age)[0]||people[0];
+  // die erste Karte gehört meistens der Patientin / dem Patienten
+  const first=scans.find(o=>!o.bank)||scans[0];
+  if(!pat)pat=people.find(p=>p.docs.includes(first))||people[0];
   for(const p of people){
-    if(p===pat){p.role='Patient:in';continue}
-    if(p.fixed)continue;
-    const o=keep.find(k=>samePerson(p,{sv:k.f.sv,geb:k.f.geb,nachname:k.f.nachname,vorname:k.f.vorname}));
-    p.role=o&&o.role!=='Patient:in'?o.role:(pat&&pat.age<18&&p.age>=18?(p.f.geschlecht==='weiblich'?'Mutter':p.f.geschlecht==='männlich'?'Vater':''):'');
+    p.role=p===pat?'Patient:in':'';
+    const o=was(p);if(o){p.rel=o.rel||'';p.guard=o.guard;p.pays=o.pays;p.ins=o.ins}
+    if(p.fixed&&p.pays===undefined)p.pays=true;
   }
   people.sort((a,b)=>(a.role==='Patient:in'?0:1)-(b.role==='Patient:in'?0:1));
 }
@@ -1325,8 +1330,14 @@ function renderCheck(){
     const ids=(p.ids||[]).map(d=>`<div class="idl">${esc(d.typ)}${d.aussteller?' · '+esc(d.aussteller):''}${d.land?' '+esc(d.land):''}${d.nummer?' · Nr. '+esc(d.nummer):''}${d.bankAblauf?' · gültig bis '+esc(d.bankAblauf):d.ablauf?' · gültig bis '+esc(d.ablauf):''}${expired(d.ablauf)?' <span class="miss">abgelaufen</span>':''}</div>`).join('')
       +(p.f.ecardAblauf&&expired(p.f.ecardAblauf)?'<div class="idl">e-card <span class="miss">abgelaufen</span></div>':'');
     const warn=(p.warn||[]).map(w=>`<div class="err">${esc(w)}</div>`).join('');
-    const head=isPat?`<span class="ptag">Patient:in</span>`:'';
-    const rel=isPat?'':`<p class="q">Wer ist das für ${esc(pat?.f.vorname||'die Patientin / den Patienten')}?</p><div class="roles">${REL.map(r=>`<button class="role${p.role===r?' on':''}" data-p="${pi}" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div><button class="swap" data-swap="${pi}">Diese Person ist die Patientin / der Patient</button>`;
+    const pn=esc(pat?.f.vorname||'die Patientin / den Patienten'),minor=!!pat&&pat.age<18,askG=!!pat&&(pat.age<18||pat.age===999);
+    const tag=isPat?'Patient:in'+(pat.age<18?' · minderjährig':''):[p.rel,p.guard===true?'erziehungsberechtigt':''].filter(Boolean).join(' · ');
+    const head=tag?`<span class="ptag${isPat?'':' ptag2'}">${esc(tag)}</span>`:'';
+    const need=t=>`<span class="miss">${t}</span>`;
+    const rel=isPat?'':`<p class="q">Wer ist das für ${pn}? ${p.rel?'':need('bitte wählen')}</p><div class="roles">${REL.map(r=>`<button class="role${p.rel===r?' on':''}" data-p="${pi}" data-rel="${esc(r)}">${esc(r)}</button>`).join('')}</div>`
+      +(askG?`<p class="q">Erziehungsberechtigt für ${pn}? ${p.guard===undefined&&minor?need('bitte angeben'):''}</p><div class="roles"><button class="role${p.guard===true?' on':''}" data-p="${pi}" data-g="1">Ja</button><button class="role${p.guard===false?' on':''}" data-p="${pi}" data-g="0">Nein</button></div>`:'')
+      +`<p class="q">Außerdem</p><div class="roles"><button class="role${p.pays?' on':''}" data-p="${pi}" data-t="pays">${p.pays?'✓ ':''}zahlt (Kontoinhaber:in)</button><button class="role${p.ins?' on':''}" data-p="${pi}" data-t="ins">${p.ins?'✓ ':''}${pn} ist bei dieser Person mitversichert</button></div>`
+      +`<button class="swap" data-swap="${pi}">Diese Person ist die Patientin / der Patient</button>`;
     const fields=F.map(([k,l,v,x])=>{
       const al=(k==='vorname'||k==='nachname')?(v?(p.nm&&p.nm[k]&&!p.nm[k].sure?p.nm[k].alts:[]):p.kand):[];
       const sug=al.length?`<div class="sugg">${v?'<span class="src">Andere Lesung:</span>':''}${al.map(c=>`<button data-p="${pi}" data-k="${k}" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`:'';
@@ -1336,21 +1347,26 @@ function renderCheck(){
     return `<div class="person"><div class="ph"><b>${head}${esc([p.f.vorname,p.f.nachname].filter(Boolean).join(' ')||'Person '+(pi+1))}</b><span class="src">aus: ${esc(p.src.join(', ')||'Hand')}</span></div>${rel}${warn}${fields}${ids}</div>`;
   }).join('');
   $('people').innerHTML=html;
-  const kid=pat&&pat.age<14,guardian=people.some(p=>['Mutter','Vater','andere Obsorge'].includes(p.role));
+  const kid=pat&&pat.age<14,guardian=people.some(p=>p.role!=='Patient:in'&&p.guard===true);
   const t=scans.map(s=>s.sec.toFixed(1).replace('.',',')+' s').join(' + ');
-  $('stat').textContent=`${scans.length} ${scans.length===1?'Dokument':'Dokumente'}${t?' · erkannt in '+t:''}`+(kid&&!guardian?(people.length>1?' · Bitte unten auswählen, wer die Begleitperson für '+(pat.f.vorname||'das Kind')+' ist':' · Kind unter 14: Ausweis oder e-card eines Elternteils fehlt noch'):'');
+  $('stat').textContent=`${scans.length} ${scans.length===1?'Dokument':'Dokumente'}${t?' · erkannt in '+t:''}`+(kid&&!guardian?(people.length>1?' · Bitte bei den weiteren Personen angeben, wer erziehungsberechtigt ist':' · Kind unter 14: Ausweis oder e-card einer erziehungsberechtigten Person fehlt noch'):'');
+  $('chkerr').hidden=true;
   $('raw').textContent=raws.join('\n\n');
   $('anon').textContent=raws.map(anon).join('\n\n')+'\n\nBilder: '+scans.map(s=>s.frames+' in '+(s.times||[]).join('/')+' ms').join(' · ');
-  for(const b of document.querySelectorAll('.role'))b.onclick=()=>{collect();people[+b.dataset.p].role=b.dataset.r;renderCheck()};
-  for(const b of document.querySelectorAll('[data-swap]'))b.onclick=()=>{collect();const p=people[+b.dataset.swap];for(const q of people)if(q.role==='Patient:in')q.role='';p.role='Patient:in';people.sort((a,b)=>(a.role==='Patient:in'?0:1)-(b.role==='Patient:in'?0:1));renderCheck()};
+  for(const b of document.querySelectorAll('.role'))b.onclick=()=>{collect();const p=people[+b.dataset.p];if(b.dataset.rel)p.rel=p.rel===b.dataset.rel?'':b.dataset.rel;else if(b.dataset.g)p.guard=b.dataset.g==='1';else if(b.dataset.t)p[b.dataset.t]=!p[b.dataset.t];renderCheck()};
+  for(const b of document.querySelectorAll('[data-swap]'))b.onclick=()=>{collect();const p=people[+b.dataset.swap];for(const q of people)if(q.role==='Patient:in')q.role='';p.role='Patient:in';p.rel='';p.guard=undefined;people.sort((a,b)=>(a.role==='Patient:in'?0:1)-(b.role==='Patient:in'?0:1));renderCheck()};
   for(const b of document.querySelectorAll('[data-tausch]'))b.onclick=()=>{collect();const p=people[+b.dataset.tausch];[p.f.vorname,p.f.nachname]=[p.f.nachname,p.f.vorname];p.flags.unsicher=false;renderCheck()};
   for(const b of document.querySelectorAll('.sugg button'))b.onclick=()=>{collect();const p=people[+b.dataset.p],k=b.dataset.k,old=p.f[k];p.f[k]=b.dataset.v;p.kand=p.kand.filter(c=>c!==b.dataset.v);if(p.nm&&p.nm[k]){p.nm[k].alts=p.nm[k].alts.filter(c=>c!==b.dataset.v);if(old)p.nm[k].alts.unshift(old)}renderCheck()};
   show('s3');
 }
 function collect(){for(const i of document.querySelectorAll('#people input[data-k]')){const p=people[+i.dataset.p];if(p)p.f[i.dataset.k]=i.value.trim()}}
-$('next').onclick=()=>{collect();const pat=people.find(p=>p.role==='Patient:in');const kid=pat&&pat.age<14;
-  const signer=kid?people.find(p=>['Mutter','Vater','andere Obsorge'].includes(p.role)):pat;
-  $('signer').textContent=signer?`Unterschrift: ${[signer.f.vorname,signer.f.nachname].filter(Boolean).join(' ')}${kid?' ('+signer.role+') für '+(pat.f.vorname||''):''}`:(kid?'Unterschrift durch einen Elternteil':'');
+$('next').onclick=()=>{collect();const pat=people.find(p=>p.role==='Patient:in');const kid=pat&&pat.age<14,minor=pat&&pat.age<18;
+  const nm=p=>[p.f.vorname,p.f.nachname].filter(Boolean).join(' ')||'weitere Person';
+  const miss=[];for(const p of people){if(p===pat)continue;if(!p.rel)miss.push(`${nm(p)}: Beziehung auswählen`);if(minor&&p.guard===undefined)miss.push(`${nm(p)}: erziehungsberechtigt ja oder nein`)}
+  const signer=kid?people.find(p=>p!==pat&&p.guard===true):pat;
+  if(kid&&!signer&&people.every(p=>p===pat||p.guard===false))miss.push(`${pat.f.vorname||'Das Kind'} ist unter 14: eine erziehungsberechtigte Person muss dabei sein – bitte „Weitere Karte scannen“`);
+  if(miss.length){$('chkerr').hidden=false;$('chkerr').textContent='Es fehlt noch: '+miss.join(' · ');$('chkerr').scrollIntoView({block:'center'});return}
+  $('signer').textContent=signer?`Unterschrift: ${nm(signer)}${kid?' ('+[signer.rel,'erziehungsberechtigt'].filter(Boolean).join(', ')+') für '+(pat.f.vorname||''):''}`:'';
   show('s4');sizeSig()};
 
 // ---------- Unterschrift ----------
