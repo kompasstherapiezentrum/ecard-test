@@ -78,6 +78,11 @@ canvas.sig{width:100%;height:200px;border:2px dashed #9AA1AE;border-radius:14px;
 .diag{font-size:13px;color:var(--mut);margin-top:8px;font-variant-numeric:tabular-nums}
 .live{font-size:12px;line-height:1.35;color:var(--mut);background:var(--bg);border-radius:8px;padding:8px;margin:6px 0 0;max-height:150px;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
 .doc.docw{background:#FFC400;color:#FFFFFF;text-shadow:0 1px 2px rgba(60,35,0,.9)}
+.camrow{display:flex;gap:10px;margin-top:10px;align-items:stretch}
+.camsel{flex:1;display:flex;align-items:center;gap:8px;border:1.5px solid #5B6474;border-radius:14px;padding:0 12px;min-height:52px;font:600 15px Plex,Arial,sans-serif;color:var(--mut)}
+.camsel select{flex:1;min-width:0;border:0;background:transparent;font:600 17px Plex,Arial,sans-serif;color:var(--ink);min-height:48px}
+.torch{width:auto;min-height:52px;padding:0 18px;flex:none}
+.torch.on{background:#F2B800;color:#FFFFFF;border-color:#F2B800;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 .ctl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .ctl .btn{min-height:64px;color:#FFFFFF;text-shadow:0 1px 2px rgba(0,0,0,.6);box-shadow:0 2px 0 rgba(0,0,0,.25)}
 .cg{background:#5DA60F}.cy{background:#F2B800}.co{background:#F07D00}.cr{background:#D9342B}
@@ -85,7 +90,7 @@ button.btn[disabled]{opacity:.5}
 [hidden]{display:none!important}
 </style></head><body>
 <div class="wrap">
-<div class="top"><span><b>Test</b> · Ausweise erkennen · <b>Version 9.2</b></span><span>Alles bleibt auf diesem Gerät – nichts wird gespeichert oder verschickt.</span></div>
+<div class="top"><span><b>Test</b> · Ausweise erkennen · <b>Version 9.3</b></span><span>Alles bleibt auf diesem Gerät – nichts wird gespeichert oder verschickt.</span></div>
 
 <section class="card" id="s0">
 <div class="cap">Vorbereitung</div>
@@ -100,6 +105,7 @@ button.btn[disabled]{opacity:.5}
 <section class="card" id="s1" hidden>
 <div class="cap" id="s1cap">1 · Ausweise scannen</div>
 <div class="cam"><video id="vid" playsinline muted autoplay></video><div class="guide" id="guide"></div><div class="ctext" id="ctext">Ausweis oder e-card in den Rahmen halten</div></div>
+<div class="camrow"><label class="camsel" hidden><span>Kamera</span><select id="camSel" aria-label="Kamera wählen"></select></label><button class="btn b1 torch" id="torch" hidden>Licht an</button></div>
 <div class="chips"><span class="chip" id="kSv">SV-Nr. / Ausweis-Nr.</span><span class="chip" id="kName">Name</span><span class="chip" id="kGeb">Geburtsdatum</span></div>
 <div class="doclist" id="doclist"></div>
 <div class="ctl">
@@ -187,13 +193,35 @@ const DOCS = (() => {
   const NONAME = /austria\s?card|gemalto|idemia|thales|giesecke|devrient|oberthur|mastercard|maestro|visa|europ|(ö|oe?)gk|bvaeb|svs|kfa|sozialversicherung|krankenkasse|republik|bundes|privatuniversit|universit|hochschule|akademie|serviceline/i;
 
   // ---------- Datum ----------
+  // Datum in jeder üblichen Schreibweise: 27.10.1982 · 27/10/82 · 1982-10-27 · 27 OCT 1982 · 27. Oktober 1982 · 27 OKT/OCT 82
+  // Lesefehler in Ziffern (O→0, l/I→1, S→5, B→8) werden innerhalb datumsartiger Stellen korrigiert; US-Format, wenn eindeutig
+  const MON = { jan: 1, jän: 1, jaen: 1, janv: 1, ene: 1, gen: 1, sty: 1, led: 1, sij: 1, oca: 1, ian: 1, tam: 1,
+    feb: 2, fev: 2, fév: 2, lut: 2, úno: 2, uno: 2, velj: 2, şub: 2, sub: 2, hel: 2,
+    mär: 3, mar: 3, maer: 3, mrz: 3, mars: 3, bře: 3, bre: 3, ožu: 3, ozu: 3, maa: 3, maal: 3,
+    apr: 4, avr: 4, abr: 4, kwi: 4, dub: 4, tra: 4, nis: 4, huh: 4,
+    mai: 5, may: 5, mei: 5, mag: 5, maj: 5, mayo: 5, kvě: 5, kve: 5, svi: 5, tou: 5,
+    jun: 6, juin: 6, giu: 6, czer: 6, čvn: 6, cvn: 6, lipa: 6, haz: 6, kes: 6,
+    jul: 7, juil: 7, lug: 7, čvc: 7, cvc: 7, lipi: 7, lipc: 7, srpa: 7, tem: 7, hei: 7,
+    aug: 8, aoû: 8, aou: 8, ago: 8, sie: 8, srpe: 8, kol: 8, ağu: 8, agu: 8, elo: 8,
+    sep: 9, sept: 9, set: 9, wrz: 9, září: 9, zar: 9, ruj: 9, eyl: 9, syy: 9,
+    okt: 10, oct: 10, ott: 10, paź: 10, paz: 10, říj: 10, rij: 10, eki: 10, lok: 10,
+    nov: 11, noi: 11, lst: 11, stu: 11, kas: 11,
+    dez: 12, dec: 12, déc: 12, dic: 12, gru: 12, pro: 12, pros: 12, ara: 12, jou: 12 };
+  const monOf = w => { const x = strip((w || '').toLowerCase()).replace(/[^a-zäöüéûçşğıłźżčřšžćđ]/g, ''); for (const n of [5, 4, 3]) { const k = x.slice(0, n); if (MON[k]) return MON[k]; } return 0; };
+  const dfix = t => t.replace(/[\dOoDlI|SB]{1,4}\s?[\/.\-]\s?[\dOoDlI|SB]{1,2}\s?[\/.\-]\s?[\dOoDlI|SB]{2,4}/g, m => m.replace(/[OoD]/g, '0').replace(/[lI|]/g, '1').replace(/S/g, '5').replace(/B/g, '8'));
+  const y2 = (y, twoDigit) => y.length === 4 ? +y : twoDigit ? ((+y > NY2 + 15 ? 1900 : 2000) + +y) : 0;
   function dates(txt, twoDigit) {
-    const out = [];
-    for (const m of txt.matchAll(/(?<!\d)(\d{2})\s?[\/.\-]\s?(\d{2})\s?[\/.\-]\s?(\d{4}|\d{2})(?!\d)/g)) {
-      let y = +m[3]; if (m[3].length === 2) { if (!twoDigit) continue; y = (y > NY2 + 15 ? 1900 : 2000) + y; }
-      if (okDate(+m[1], +m[2], y)) out.push({ d: +m[1], m: +m[2], y, s: `${m[1]}.${m[2]}.${y}`, i: m.index });
+    const out = [], t = dfix(txt || ''), add = (d, m, y, i, len) => { if (okDate(d, m, y) && !out.some(o => o.i === i)) out.push({ d, m, y, s: `${pad(d)}.${pad(m)}.${y}`, i, len }); };
+    for (const m of t.matchAll(/(?<![\d.\/-])(\d{4})\s?([\/.\-])\s?(\d{1,2})\s?\2\s?(\d{1,2})(?![\d])/g)) add(+m[4], +m[3], +m[1], m.index, m[0].length); // 1982-10-27
+    for (const m of t.matchAll(/(?<![\d])(\d{1,2})\s?[\/.\-]\s?(\d{1,2})\s?[\/.\-]\s?(\d{4}|\d{2})(?![\d])/g)) {
+      const y = y2(m[3], twoDigit); if (!y) continue; let d = +m[1], mo = +m[2];
+      if (mo > 12 && d <= 12) [d, mo] = [mo, d]; // 10/27/1982 (US)
+      add(d, mo, y, m.index, m[0].length);
     }
-    return out;
+    for (const m of t.matchAll(/(?<![\d])(\d{1,2})\s?\.?\s?([\p{L}]{3,10})\.?(?:\s?\/\s?[\p{L}]{3,10}\.?)?\s?,?\s?(\d{4}|\d{2})(?![\d])/gu)) {
+      const mo = monOf(m[2]); const y = y2(m[3], twoDigit); if (mo && y) add(+m[1], mo, y, m.index, m[0].length); // 27 OCT 1982 · 27. Oktober 1982 · 27 OKT/OCT 82
+    }
+    return out.sort((a, b) => a.i - b.i);
   }
   const isPast = x => x.y < NY || (x.y === NY && x.m <= now.getMonth() + 1);
 
@@ -369,11 +397,16 @@ const DOCS = (() => {
   function parseLicence(raw, lines) {
     const f = n => { const re = new RegExp('(^|\\s)' + n + '\\s*[.,]\\s*'); const l = lines.find(x => re.test(x)); if (!l) return ''; let r = l.slice(l.search(re)).replace(re, ''); r = r.split(/\s+(?=\d[a-c]?\s*[.,]\s*\S)|\s{2,}/)[0]; return r.split(/\s+/).filter(w => w.length > 1 || /\d/.test(w)).join(' ').trim(); };
     const kw = /F(Ü|U)HRERSCHEIN|DRIVING LICEN|PERMIS DE CONDUIRE|PATENTE|RIJBEWIJS|PRAWO JAZDY|PERMISO DE CONDUC|ŘIDIČSKÝ|VODIČSK|JOGOSÍTVÁNY|KÖRKORT|AJOKORTTI|K(Ø|O)REKORT/i.test(raw);
-    const f3 = dates(f('3'), true);
+    const v3 = f('3'), f3 = dates(v3, true).filter(isPast);
     if (!kw && !(f('1') && f('2') && f3.length && (f('4a') || f('4b') || f('5')))) return null;
     const out = { typ: 'Führerschein', nachname: f('1'), vorname: f('2'), geb: f3.length ? f3[0].s : '', ablauf: '', nummer: f('5').replace(/\s/g, '') };
-    const g4 = dates(f('4b'), true); if (g4.length) out.ablauf = g4[0].s;
-    const ort = f('3').replace(/^\s*\d{2}\s*[.\/-]\s*\d{2}\s*[.\/-]\s*\d{2,4}\s*/, '').replace(/^[(,\s]+|[),\s]+$/g, ''); if (ort && /\p{L}{2}/u.test(ort)) out.geburtsort = cap(ort);
+    const d4a = dates(f('4a'), true)[0], d4b = dates(f('4b'), true)[0]; if (d4b) out.ablauf = d4b.s;
+    // Feld 3 fehlt oder unlesbar: Geburtsdatum = Datum, das mind. 15 Jahre vor der Ausstellung liegt
+    if (!out.geb) { const iss = d4a ? d4a.y : NY, all = dates(raw, true).filter(x => isPast(x) && x.y <= iss - 15); if (all.length) out.geb = all[0].s; }
+    // Geburtsort = Feld 3 ohne das Datum (egal in welcher Schreibweise)
+    let ort = v3; if (f3.length) ort = (v3.slice(0, f3[0].i) + ' ' + v3.slice(f3[0].i + f3[0].len));
+    ort = ort.replace(/\d{1,4}\s*[.\/-]\s*\d{1,2}\s*[.\/-]\s*\d{2,4}/g, ' ').replace(/^[(,;\s]+|[),;\s]+$/g, '').replace(/\s{2,}/g, ' ').trim();
+    if (ort && /\p{L}{2}/u.test(ort)) out.geburtsort = cap(ort);
     out.nachname = nameLoose(out.nachname) ? out.nachname : ''; out.vorname = nameLoose(out.vorname) ? out.vorname : '';
     return out;
   }
@@ -413,7 +446,7 @@ const DOCS = (() => {
   }
 
   // ---------- edu.card, Studierendenausweis und sonstige Ausweise ----------
-  const labDate = (raw, re) => { const m = raw.match(new RegExp(re.source + '[^\\d\\n]{0,12}(\\d{2}\\s?[./-]\\s?\\d{2}\\s?[./-]\\s?\\d{2,4})', 'i')); if (!m) return ''; const d = dates(m[m.length - 1], true); return d.length ? d[0].s : ''; };
+  const labDate = (raw, re) => { const m = raw.match(new RegExp(re.source + '[^\\d\\n]{0,14}([^\\n]{6,24})', 'i')); if (!m) return ''; const d = dates(m[m.length - 1], true); return d.length ? d[0].s : ''; };
   function parseOther(raw, lines) {
     const edu = /edu\.?\s?card|educard|bildung\.at|sch(ü|u)ler(innen)?(karte|ausweis)/i.test(raw);
     const stud = !edu && /studier|student|matrikel|universit|hochschule|privatuni/i.test(raw);
@@ -770,13 +803,37 @@ async function startCam(){
   ctlOn(true);$('dprog').hidden=true;
   renderDocList();show('s1');
   try{
-    if(!stream){stream=await openCam();
-      try{const tr=stream.getVideoTracks()[0],cp=tr.getCapabilities?tr.getCapabilities():{};if(cp.focusMode&&cp.focusMode.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}}
+    if(!stream){stream=await openCam(camId);
+      const {cams,curId}=await fillCams(),pref=camPref();
+      // gemerkte Kamera (Name zählt, die Kennung kann sich ändern), sonst feste Hauptkamera hinten
+      const want=(pref&&cams.find(c=>c.deviceId===pref.id||c.label&&c.label===pref.label))||(!camId&&cams.find(c=>isMain(c.label)));
+      if(want&&want.deviceId!==curId){for(const t of stream.getTracks())t.stop();stream=await openCam(want.deviceId);await fillCams()}
+      camId=stream.getVideoTracks()[0].getSettings?stream.getVideoTracks()[0].getSettings().deviceId:camId;
+      await camSetup()}
     const v=$('vid');v.srcObject=stream;await v.play();
     scanning=true;tScan=performance.now();loop(++loopId);
   }catch(e){$('camerr').hidden=false;$('camerr').textContent='Kamera nicht verfügbar ('+e.name+'). Bitte „Foto aufnehmen“ verwenden.';$('photobtn').hidden=false}
 }
-function stopCam(){scanning=false;loopId++;if(stream){for(const t of stream.getTracks())t.stop();stream=null}}
+function stopCam(){scanning=false;loopId++;torchOn=false;if(stream){for(const t of stream.getTracks())t.stop();stream=null}}
+// Scharfstellen und Licht (nur wenn das Gerät es im Browser erlaubt)
+let torchOn=false;
+async function camSetup(){
+  const tr=stream.getVideoTracks()[0],cp=tr.getCapabilities?tr.getCapabilities():{};
+  try{if(cp.focusMode&&cp.focusMode.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
+  const can=!!cp.torch;$('torch').hidden=false;$('torch').disabled=!can;$('torch').textContent=can?(torchOn?'Licht aus':'Licht an'):'Licht nicht verfügbar';$('torch').classList.toggle('on',can&&torchOn);
+  if(can&&torchOn)try{await tr.applyConstraints({advanced:[{torch:true}]})}catch(e){}
+}
+$('torch').onclick=async()=>{if(!stream)return;const tr=stream.getVideoTracks()[0];torchOn=!torchOn;
+  try{await tr.applyConstraints({advanced:[{torch:torchOn}]})}catch(e){torchOn=false;$('ctext').textContent='Licht lässt sich auf diesem Gerät im Browser nicht einschalten'}
+  $('torch').textContent=torchOn?'Licht aus':'Licht an';$('torch').classList.toggle('on',torchOn)};
+$('camSel').onchange=async()=>{
+  const id=$('camSel').value,opt=$('camSel').selectedOptions[0];camId=id;
+  try{localStorage.setItem('kompassKamera',JSON.stringify({id,label:(await listCams()).find(c=>c.deviceId===id)?.label||''}))}catch(e){}
+  if(stream){for(const t of stream.getTracks())t.stop();stream=null}
+  try{stream=await openCam(id);const v=$('vid');v.srcObject=stream;await v.play();await camSetup();lastQuadFull=null;shh=[];
+    $('ctext').textContent='Kamera gewechselt: '+(opt?opt.textContent:'');cool=performance.now()+1500}
+  catch(e){$('camerr').hidden=false;$('camerr').textContent='Diese Kamera lässt sich nicht öffnen ('+e.name+').'}
+};
 const docHtml=()=>scans.map(d=>`<span class="doc${d.verified?'':' docw'}">${d.verified?'✓':'!'} <span>${esc(d.typ)} · ${esc([d.vorname,d.nachname].filter(Boolean).join(' ')||(d.iban?'IBAN':''))}</span></span>`).join('');
 function renderDocList(){$('doclist').innerHTML=docHtml()}
 const ctlOn=on=>{for(const b of ['bDone','bSame','bOther','bRedo'])$(b).disabled=!on};
@@ -790,8 +847,29 @@ function cropFrame(){
 }
 const scaleTo=(src,w)=>{if(src.width<=w)return src;const c=mkC(w,Math.round(src.height*w/src.width)),x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);return c};
 // ---------- Kamerabild: ganzer sichtbarer Bereich, volle Auflösung ----------
-async function openCam(){
-  const base={facingMode:{ideal:'environment'}};
+// Kameras: iPhone/iPad melden auch „virtuelle“ Kameras, die selbst zwischen Ultraweit und Hauptkamera wechseln –
+// standardmäßig wird deshalb die feste Hauptkamera hinten gewählt; die Auswahl kann man ändern, sie wird gemerkt
+const CAMDE=l=>{const x=(l||'').toLowerCase();
+  if(/front|vorder|user|facing front/.test(x))return 'Vorne (Selfie)';
+  if(/triple|dreifach/.test(x))return 'Hinten – automatisch (wechselt Linsen)';
+  if(/dual wide|dual-weitwinkel/.test(x))return 'Hinten – automatisch Haupt/Ultraweit';
+  if(/dual/.test(x))return 'Hinten – automatisch Haupt/Tele';
+  if(/ultra/.test(x))return 'Hinten – Ultraweitwinkel';
+  if(/tele/.test(x))return 'Hinten – Tele';
+  if(/back|rück|environment|facing back|hinten/.test(x))return 'Hinten – Hauptkamera';
+  return l||'Kamera'};
+const isMain=l=>CAMDE(l)==='Hinten – Hauptkamera';
+let camId=null;const camPref=()=>{try{return JSON.parse(localStorage.getItem('kompassKamera')||'null')}catch(e){return null}};
+async function listCams(){try{return (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput')}catch(e){return []}}
+async function fillCams(){
+  const cams=await listCams(),sel=$('camSel'),cur=stream&&stream.getVideoTracks()[0];
+  const curId=cur&&cur.getSettings?cur.getSettings().deviceId:'';
+  sel.innerHTML=cams.map((c,i)=>`<option value="${esc(c.deviceId)}">${esc(CAMDE(c.label)||'Kamera '+(i+1))}</option>`).join('');
+  if(curId)sel.value=curId;$('camSel').parentElement.hidden=cams.length<2;
+  return {cams,curId};
+}
+async function openCam(id){
+  const base=id?{deviceId:{exact:id}}:{facingMode:{ideal:'environment'}};
   // zuerst 4K (doppelte Schärfe für weiter entfernte Karten), sonst 1920×1440
   try{return await navigator.mediaDevices.getUserMedia({audio:false,video:{...base,width:{min:2560,ideal:3840},height:{min:1440,ideal:2160}}})}catch(e){}
   return navigator.mediaDevices.getUserMedia({audio:false,video:{...base,width:{ideal:1920},height:{ideal:1440}}});
