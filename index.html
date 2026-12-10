@@ -84,7 +84,7 @@ button.btn[disabled]{opacity:.5}
 [hidden]{display:none!important}
 </style></head><body>
 <div class="wrap">
-<div class="top"><span><b>Test</b> · Ausweise erkennen · <b>Version 9</b></span><span>Alles bleibt auf diesem iPad – nichts wird gespeichert oder verschickt.</span></div>
+<div class="top"><span><b>Test</b> · Ausweise erkennen · <b>Version 9.1</b></span><span>Alles bleibt auf diesem iPad – nichts wird gespeichert oder verschickt.</span></div>
 
 <section class="card" id="s0">
 <div class="cap">Vorbereitung</div>
@@ -181,6 +181,8 @@ const DOCS = (() => {
   const nameLoose = t => NAMECH.test(t) && t.replace(/[^\p{L}]/gu, '').length >= 3 && VOW.test(t) && !/-nr\b|\bnr\b/i.test(t) && t.split(/[\s\-]+/).filter(Boolean).every(w => w.replace(/[^\p{L}]/gu, '').length >= 2);
   const LABEL = /^(\d{1,2}\s*[a-c]?\s*[.)]?\s*)?(name|nom|surname|apellid|cognome|nazwisko|vornamen?|given|pr(é|e)nom|nome|imi|geburts|date|data|fecha|pers(ö|o)nliche|kennnummer|ablauf|g(ü|u)ltig|europ|krankenvers|health|card|karte|carte|tarjeta|tessera|tr(ä|a)ger|e-?card|sozialvers|wenn|serviceline|apotheke|kartenfolge|republik|republic|f(ü|u)hrerschein|permis|driving|identity|personalausweis|reisepass|passport|staatsang|nationality|geschlecht|sex|dokument|document|beh(ö|o)rde|authority|unterschrift|signature|ausstell|issu|schule|school|sch(ü|u)ler|edu|numero|n(ú|u)mero|ident|istitu|instit|scaden|nascit|naissance|nacimiento|caducidad|expir|matrikel|kennzahl|wohnort|geb\.?-?\s?datum|studier|student|universit|hochschule|privatuni|gymnasium|valid|thru|bank|iban|bic|debit|credit|kredit|visa|mastercard|maestro|kartennummer|nr\.?$)/i;
   const clean = s => s.replace(/^\d{1,2}\s*[a-c]?\s*[.)]?\s*/, '').trim();
+  // Aufdrucke von Kartenherstellern, Trägern, Behörden – nie ein Personenname
+  const NONAME = /austria\s?card|gemalto|idemia|thales|giesecke|devrient|oberthur|mastercard|maestro|visa|europ|(ö|oe?)gk|bvaeb|svs|kfa|sozialversicherung|krankenkasse|republik|bundes|privatuniversit|universit|hochschule|akademie|serviceline/i;
 
   // ---------- Datum ----------
   function dates(txt, twoDigit) {
@@ -309,7 +311,7 @@ const DOCS = (() => {
     if (back) {
       out.typ = out.svOk ? 'e-card / EKVK Rückseite' : 'EKVK (Ausland)';
       const cut = t => t.split(/\s+(?=\d{1,2}\s*[.)]?\s*\p{L}{3})|\s+\d{1,2}\s*[\/.\-]\s*\d{1,2}|\s+\d{3,}|\s{3,}/u)[0].replace(/^[^\p{L}]+/u, '').replace(/[^\p{L}]+$/u, '').trim();
-      const isVal = t => t && !LABEL.test(t) && nameLoose(t);
+      const isVal = t => t && !LABEL.test(t) && !NONAME.test(t) && nameLoose(t);
       const field = re => {
         for (let i = 0; i < lines.length; i++) {
           const m = lines[i].match(re); if (!m) continue;
@@ -521,6 +523,10 @@ const DOCS = (() => {
   const ORGRE = /\b(gmbh|ag|kg|og|e\.?\s?u\.?|ltd|inc|llc|s\.?a\.?|s\.?r\.?l\.?|b\.?v\.?|verband|verein|bund|gesellschaft|stiftung|anstalt|versicherung|bank|sparkasse|magistrat|ministerium|klinik(um)?|krankenhaus|spital|ordination|praxis|universit(ä|a)t|university|hochschule|akademie|institut|zentrum|center|bahn|linien)\b/i;
   function parseGeneric(raw, lines) {
     if (/e-?card|serviceline|kartenfolge|KRANKENVERSICHERUNGSKARTE|HEALTH INSURANCE|<<|\bIBAN\b|\bVISA\b|mastercard|maestro|\bdebit\b|F(Ü|U)HRERSCHEIN|DRIVING LICEN|PERMIS DE CONDUIRE/i.test(raw)) return null;
+    if (/studier|matrikel|edu\.?\s?card|educard|sch(ü|u)ler(innen)?(karte|ausweis)/i.test(raw) && !/mitarbeiter|employee|staff|dienstausweis|bedienstet/i.test(raw)) return null;
+    const INST = /universit|hochschule|akademie|institut|kolleg|schule|gymnasium|gmbh|\bag\b|verein|verband|stiftung|klinik|krankenhaus|spital|ministerium|magistrat|gesellschaft|\bbank\b|versicherung/i;
+    // Namensteil einer Institution steht direkt über deren Bezeichnung (z. B. „SIGMUND FREUD“ / „PRIVATUNIVERSITÄT“)
+    const nearInst = i => [lines[i], lines[i + 1]].some(x => x && INST.test(x));
     const cands = [];
     const segsOf = l => l.split(/\s{2,}|\s\|\s|\t/).map(x => x.replace(/^[^\p{L}]+|[^\p{L}.]+$/gu, '').trim()).filter(Boolean);
     for (let i = 0; i < lines.length; i++) {
@@ -528,14 +534,14 @@ const DOCS = (() => {
       const inl = l.match(/^\s*(name|inhaber(in)?|karteninhaber(in)?|holder|mitarbeiter(in)?|employee|member|mitglied)\s*[:.]\s*(.+)$/i);
       const sg = segsOf(l), all = sg.length > 1 && sg.length <= 3 ? [sg.join(' ')] : [];
       for (const seg of inl ? [inl[inl.length - 1]] : [...sg, ...all]) {
-        if (/\d/.test(seg)) continue;
+        if (/\d/.test(seg) || NONAME.test(seg) || nearInst(i) && !inl && !prevLab) continue;
         const c = nameToks(seg); if (!c) continue;
         cands.push({ c, s: scoreName(c, { label: !!inl || prevLab }), i });
       }
       // Name auf zwei Zeilen: Vorname(n) / Nachname
       if (i + 1 < lines.length && !/\d/.test(l + lines[i + 1])) {
         const a = segsOf(l), b = segsOf(lines[i + 1]);
-        if (a.length === 1 && b.length === 1 && a[0].split(/\s+/).length <= 2 && b[0].split(/\s+/).length <= 2) {
+        if (a.length === 1 && b.length === 1 && a[0].split(/\s+/).length <= 2 && b[0].split(/\s+/).length <= 2 && !nearInst(i) && !nearInst(i + 1)) {
           const c = nameToks(a[0] + ' ' + b[0]);
           if (c) cands.push({ c, s: scoreName(c, { label: prevLab, two: true }), i, two: true });
         }
@@ -727,7 +733,7 @@ const DOCS = (() => {
   // Länder, deren Namen oft Akzente tragen: ohne erkannte Akzente nie grün
   const DIAC = /^(FRA|ESP|PRT|ITA|POL|CZE|SVK|HUN|ROU|HRV|SVN|SRB|BIH|MNE|MKD|ALB|TUR|ISL|DNK|NOR|SWE|FIN|EST|LVA|LTU|NLD|BEL|LUX|GRC|BGR|AUT|DEU|D|CHE|LIE|BRA|MEX|ARG|COL|CHL|PER|VEN|VNM)$/;
   const accentRisk = m => !!m && DIAC.test(m.nation || m.land || '') && !!m.vizAscii && !/^(AUT|DEU|D|CHE|LIE)$/.test(m.nation || m.land || '');
-  return { lexAlt, normName, accentRisk, parseGeneric, fold, shape, lev, rover, decideName, lexScore, cap, parse, parseMRZ, fuseVIZ, svCheck, chk, setNames, isGiven, nk, maskPan, plausible };
+  return { noName: t => NONAME.test(t || ''), lexAlt, normName, accentRisk, parseGeneric, fold, shape, lev, rover, decideName, lexScore, cap, parse, parseMRZ, fuseVIZ, svCheck, chk, setNames, isGiven, nk, maskPan, plausible };
 })();
 const $=id=>document.getElementById(id);
 const base=new URL('.',location.href).href;
@@ -1243,14 +1249,17 @@ function personNames(p){
   for(const k of ['nachname','vorname']){
     const docs=p.docs.filter(o=>o[k]);if(!docs.length)continue;
     const d=pooledName(docs,k);if(!d)continue;const v=d.value,fv=DOCS.fold(v);
-    const agree=docs.filter(o=>DOCS.fold(o[k])===fv||(o.mrz&&o.gekuerzt&&fv.startsWith(DOCS.fold(o[k])))),dis=docs.filter(o=>!agree.includes(o));
+    const real=x=>!!x&&DOCS.plausible(x)&&!DOCS.noName(x)&&x.replace(/[^\p{L}]/gu,'').length>=2;
+    const agree=docs.filter(o=>DOCS.fold(o[k])===fv||(o.mrz&&o.gekuerzt&&fv.startsWith(DOCS.fold(o[k])))),dis=docs.filter(o=>!agree.includes(o)&&real(o[k]));
     const hiR=o=>!!(o.reads&&o.reads[k]&&o.reads[k].some(r=>DOCS.fold(r.t)===fv&&r.hr>0))||o.mrz&&o.valid&&o.viz,amb=k==='vorname'&&DOCS.lexScore(v)<1&&DOCS.lexAlt(v).length>0;
     // Widerspruch zählt nur, wenn die abweichende Karte sicher war oder den Namen in keiner ihrer Lesungen enthält
     const strongDis=dis.filter(o=>o.verified||!(o.reads&&o.reads[k]&&o.reads[k].some(r=>DOCS.fold(r.t)===fv)));
     const sure=!amb&&!d.lexFix&&(agree.some(o=>o.verified&&o[k]===v)||agree.filter(hiR).length>=2)&&agree.length>2*strongDis.length;
-    const alts=[...new Set([...dis.map(o=>o[k]),...d.clusters.slice(1).map(c=>c.vs[0].t)])].filter(a=>a&&DOCS.fold(a)!==fv).slice(0,3);
+    // andere Lesungen nur anbieten, wenn sie echte Namen sein können und mehrfach gelesen wurden (kein Lese-Müll)
+    const alts=[...new Set([...dis.map(o=>o[k]),...d.clusters.slice(1).filter(c=>c.vs.reduce((s,v)=>s+v.n,0)>=2).map(c=>c.vs[0].t)])].filter(a=>real(a)&&DOCS.fold(a)!==fv).slice(0,2);
     p.f[k]=v;p.nm[k]={sure,n:agree.length,alts,dis:dis.map(o=>o.typ)};
   }
+  for(const [k,o] of [['nachname','vorname'],['vorname','nachname']])if(p.nm[k]&&p.f[o])p.nm[k].alts=p.nm[k].alts.filter(a=>DOCS.fold(a)!==DOCS.fold(p.f[o]));
   const nd=p.docs.filter(o=>o.nachname);
   p.flags.nameMrz=nd.length&&nd.every(o=>o.mrz&&!o.viz)?(nd.some(o=>o.gekuerzt)?'k':'m'):'';
   p.flags.unsicher=nd.filter(o=>o.unsicher).length>nd.length/2&&!(p.nm.nachname&&p.nm.nachname.sure&&p.nm.vorname&&p.nm.vorname.sure&&nd.length>1);
