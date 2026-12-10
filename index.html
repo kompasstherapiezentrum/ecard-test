@@ -48,6 +48,9 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 .dbg{display:none!important}html.debug .dbg{display:revert!important}
 .top .ver{color:var(--mut);font-size:12px}
 .ctl .btn.busy{opacity:.75}
+.top .ver{background:none;border:0;padding:4px 0 4px 12px;font:inherit;color:var(--mut);font-size:12px;cursor:pointer}
+.dg{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:10px 0 14px}.dg b{font-weight:600}.dgh{font-weight:700;margin:14px 0 4px}
+.diagtxt{width:100%;min-height:120px;font:12px/1.4 ui-monospace,Menlo,monospace;margin-top:10px}
 .ctext{position:absolute;left:0;right:0;top:12px;text-align:center;color:#FFFFFF;font-weight:700;font-size:18px;text-shadow:0 1px 3px rgba(0,0,0,.9);padding:0 12px}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:6px 12px;font-size:15px;font-weight:600;background:var(--bg);color:var(--mut);white-space:nowrap}
@@ -104,7 +107,7 @@ button.btn[disabled]{opacity:.5}
 [hidden]{display:none!important}
 </style></head><body>
 <div class="wrap">
-<div class="top"><span><b>Kompass</b> · Anmeldung</span><span class="ver">Version 10</span></div>
+<div class="top"><span><b>Kompass</b> · Anmeldung</span><button class="ver" id="verbtn" aria-label="Diagnose öffnen">Version 10.1</button></div>
 
 <section class="card" id="s0">
 <div class="cap">Anmeldung</div>
@@ -167,6 +170,14 @@ button.btn[disabled]{opacity:.5}
 <p class="note" id="sigmsg"></p>
 </section>
 
+<section class="card" id="s7" hidden>
+<div class="cap">Diagnose</div>
+<h1>Erkennung – Auswertung</h1>
+<div id="diagbox"></div>
+<div class="btns"><button class="btn b2" id="diagcopy">Diagnose kopieren</button><button class="btn b1" id="diagback">Zurück</button><button class="btn b1" id="diagclear">Diagnose löschen</button></div>
+<textarea id="diagtxt" class="diagtxt" readonly hidden></textarea>
+</section>
+
 <section class="card done" id="s5" hidden>
 <div class="big" aria-hidden="true">✓</div>
 <h1>Danke!</h1>
@@ -187,6 +198,19 @@ const DOCS = (() => {
   // Vornamen mit Häufigkeit (0–13, logarithmisch; aus nam_dict.txt): Zeilen „name<TAB>häufigkeit“ oder nur „name“
   const setNames = list => { GIVEN = new Map(); for (const l of list) { const [n, f] = l.split('\t'); if (n) GIVEN.set(n, +(f || 1)); } };
   const sk = w => fold(w).replace(/[^a-z]/g, ''), freqOf = w => GIVEN ? GIVEN.get(sk(w)) || 0 : 0, strictGiven = w => !!GIVEN && (GIVEN.get(sk(w)) || 0) >= 2;
+  // Bruchstücke von Kartenaufdrucken sind nie Namen („päische“ aus „Europäische“, „Kenni“ aus „Kennnummer“, „Rankenversicherungskarte“)
+  const CARDW = ['europaische', 'krankenversicherungskarte', 'krankenversicherung', 'kennnummer', 'personliche', 'studierendenausweis', 'studierenden', 'mitarbeiterausweis',
+    'seniorenausweis', 'pensionistenausweis', 'privatuniversitat', 'universitat', 'geburtsdatum', 'ablaufdatum', 'gultigkeit', 'matrikelnummer', 'vornamen', 'nachname',
+    'familienname', 'insurance', 'european', 'sanitaria', 'europeenne', 'sozialversicherung', 'kartenfolgenummer', 'serviceline', 'mastercard', 'kontonummer', 'kundennummer',
+    'mitgliedsausweis', 'zahlungskarte', 'debitkarte', 'kreditkarte', 'unterschrift', 'staatsangehorigkeit', 'aufenthaltstitel', 'personalausweis', 'fuhrerschein'];
+  const noiseTok = t => { const f = sk(t); if (f.length < 4) return false; if (/versicher|karte|nummer|ausweis|datum|insuranc|matrikel|universit/.test(f)) return true;
+    if (GIVEN && GIVEN.has(f)) return false; if (f.length < 5) return false;
+    const sf = shape(f);
+    for (const w of CARDW) { if (w.includes(f)) return true;
+      // unscharf nur bei Bruchstücken am Wortanfang/-ende (Karte abgeschnitten) oder langen Wörtern – kurze echte Namen bleiben unberührt
+      if (GIVEN) { const sw = shape(w); for (let L = sf.length - 1; L <= sf.length + 1; L++) for (let i = 0; i + L <= sw.length; i++) if (sf.length >= 6 && (sf.length >= 8 || i === 0 || i + L === sw.length) && lev(sw.slice(i, i + L), sf) <= 1) return true; } }
+    return false; };
+  const hasNoise = t => (t || '').split(/[\s\-]+/).some(noiseTok);
   const pad = n => String(n).padStart(2, '0');
   const okDate = (d, m, y) => d >= 1 && d <= 31 && m >= 1 && m <= 12 && y > 1890 && y < 2100;
   const strip = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -199,7 +223,7 @@ const DOCS = (() => {
   const mostlyUpper = t => { const L = t.replace(/[^\p{L}]/gu, ''); return L.length > 0 && L.replace(/[^\p{Lu}]/gu, '').length / L.length >= 0.7; };
   const NAMECH = /^[\p{L}][\p{L}'’.\- ]{1,60}$/u;
   const VOW = /[aeiouyäöüàáâãåæèéêëìíîïòóôõøùúûýœаеиоуыэюяıə]/i;
-  const nameLoose = t => NAMECH.test(t) && t.replace(/[^\p{L}]/gu, '').length >= 3 && VOW.test(t) && !/-nr\b|\bnr\b/i.test(t) && t.split(/[\s\-]+/).filter(Boolean).every(w => w.replace(/[^\p{L}]/gu, '').length >= 2);
+  const nameLoose = t => NAMECH.test(t) && t.replace(/[^\p{L}]/gu, '').length >= 3 && VOW.test(t) && !/-nr\b|\bnr\b/i.test(t) && t.split(/[\s\-]+/).filter(Boolean).every(w => w.replace(/[^\p{L}]/gu, '').length >= 2) && !hasNoise(t) && !/\b((ö|oe?)gk|bvaeb|vaeb|svs|sva|kfa|gkk|bkk|aok|tk)\b/i.test(t);
   const LABEL = /^(\d{1,2}\s*[a-c]?\s*[.)]?\s*)?(name|nom|surname|apellid|cognome|nazwisko|vornamen?|given|pr(é|e)nom|nome|imi|geburts|date|data|fecha|pers(ö|o)nliche|kennnummer|ablauf|g(ü|u)ltig|europ|krankenvers|health|card|karte|carte|tarjeta|tessera|tr(ä|a)ger|e-?card|sozialvers|wenn|serviceline|apotheke|kartenfolge|republik|republic|f(ü|u)hrerschein|permis|driving|identity|personalausweis|reisepass|passport|staatsang|nationality|geschlecht|sex|dokument|document|beh(ö|o)rde|authority|unterschrift|signature|ausstell|issu|schule|school|sch(ü|u)ler|edu|numero|n(ú|u)mero|ident|istitu|instit|scaden|nascit|naissance|nacimiento|caducidad|expir|matrikel|kennzahl|wohnort|geb\.?-?\s?datum|studier|student|universit|hochschule|privatuni|gymnasium|valid|thru|bank|iban|bic|debit|credit|kredit|visa|mastercard|maestro|kartennummer|nr\.?$)/i;
   const clean = s => s.replace(/^\d{1,2}\s*[a-c]?\s*[.)]?\s*/, '').trim();
   // Aufdrucke von Kartenherstellern, Trägern, Behörden – nie ein Personenname
@@ -356,9 +380,11 @@ const DOCS = (() => {
     const front = out.ecMark >= 1 || (!back && out.svOk);
     if (!back && !front) return null;
     if (back) {
-      out.typ = out.svOk ? 'e-card / EKVK Rückseite' : 'EKVK (Ausland)';
+      const gb6 = out.geb ? out.geb.slice(0, 2) + out.geb.slice(3, 5) + out.geb.slice(8, 10) : '';
+      const atMis = !out.svOk && cands.some(c => gb6 && c.slice(4) === gb6);
+      out.typ = out.svOk || atMis ? 'e-card / EKVK Rückseite' : 'EKVK (Ausland)';
       const cut = t => t.split(/\s+(?=\d{1,2}\s*[.)]?\s*\p{L}{3})|\s+\d{1,2}\s*[\/.\-]\s*\d{1,2}|\s+\d{3,}|\s{3,}/u)[0].replace(/^[^\p{L}]+/u, '').replace(/[^\p{L}]+$/u, '').trim();
-      const isVal = t => t && !LABEL.test(t) && !NONAME.test(t) && nameLoose(t);
+      const isVal = t => t && !LABEL.test(t) && !NONAME.test(t) && nameLoose(t) && plausible(t);
       const field = re => {
         for (let i = 0; i < lines.length; i++) {
           const m = lines[i].match(re); if (!m) continue;
@@ -396,12 +422,14 @@ const DOCS = (() => {
         .filter(w => /^[\p{L}][\p{L}'’\-]*\.?$/u.test(w) && w.replace(/[^\p{L}]/gu, '').length >= 2 && /^[\p{Lu}Il]/u.test(w)).join(' ');
       const idx = lines.findIndex(l => /\d{4}\s?\d{6}/.test(fixDigits(l)));
       const onlyTit = l => l.split(/\s+/).every(w => PRETIT.test(w) || POSTTIT.test(w)); // eigene Zeile nur mit akad. Grad (z. B. „Mag.“ über dem Vornamen)
-      const nl = lines.map(tidy).map((l, i) => ({ l, i })).filter(x => nameLoose(x.l) && !LABEL.test(x.l) && !onlyTit(x.l) && !/kartenfolge|serviceline|wenn|weh tut|card/i.test(x.l));
+      const nl = lines.map(tidy).map((l, i) => ({ l, i })).filter(x => nameLoose(x.l) && !LABEL.test(x.l) && !onlyTit(x.l) && plausible(x.l) && !/kartenfolge|serviceline|wenn|weh tut|card/i.test(x.l));
       // Namen stehen zwischen SV-Nummer und Service-Zeile (050124 … / Wenn's weh tut 1450)
       let end = lines.findIndex((l, i) => i > idx && /050124|1450|serv|wenn|weh\s?tut|\d{3}\s?\d{2}\s?\d{2}/i.test(l)); if (end < 0) end = lines.length;
       const after = nl.filter(x => (idx < 0 || x.i > idx) && x.i < end), pool = after.length ? after : nl.filter(x => x.i < end);
-      const pair = pool.findIndex((x, k) => pool[k + 1] && pool[k + 1].i - x.i <= 2);
-      if (pair >= 0) Object.assign(out, orderPair(pool[pair].l, pool[pair + 1].l));
+      // die Namen stehen direkt über der Service-Zeile: das letzte passende Zeilenpaar nehmen (Störzeilen vom Foto/Muster stehen weiter oben)
+      let pair = -1; for (let k = 0; k + 1 < pool.length; k++) if (pool[k + 1].i - pool[k].i <= 2) pair = k;
+      // e-card: oben Vorname(n), darunter Familienname (feste Anordnung, kein Raten)
+      if (pair >= 0) { out.vorname = pool[pair].l; out.nachname = pool[pair + 1].l; }
       else if (pool.length) { const o = splitOneLine(pool[pool.length - 1].l); if (o) Object.assign(out, o); }
       if (!out.geb && out.svOk) {
         const d = best.slice(4), yy = +d.slice(4), y = (yy > NY2 ? 1900 : 2000) + yy;
@@ -474,18 +502,18 @@ const DOCS = (() => {
     if (!geb) return null;
     const bad = /schule|gymnasium|akademie|kolleg|universit|hochschule|gasse|stra(ß|ss)e|weg\b|platz|ausweis|karte|card|bildung|http|www|^(BRG|BG|BORG|VS|NMS|MS|HTL|HAK|HAS|HLW|HBLA|PTS|ASO|AHS|BHS|BG\/BRG)\b/i;
     const inst = /universit|hochschule|privatuni|akademie|kolleg|institut/i;
-    const near = i => [lines[i - 1], lines[i + 1]].some(x => x && inst.test(x));
+    const near = i => !!lines[i + 1] && inst.test(lines[i + 1]); // Zeile direkt ÜBER dem Hochschulnamen gehört zum Namen der Hochschule (z. B. „SIGMUND FREUD“)
     const nl = lines.map((l, i) => ({ l, i })).filter(x => !/[:\d]/.test(x.l) && !near(x.i)).map(x => clean(x.l.split(/\s{2,}/)[0]).replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ''))
-      .filter(l => nameLoose(l) && !LABEL.test(l) && !bad.test(l) && l.split(/\s+/).length <= 4);
+      .filter(l => nameLoose(l) && plausible(l) && !LABEL.test(l) && !bad.test(l) && l.split(/\s+/).length <= 4 && !l.split(/\s+/).every(w => GSTOP.has(sk(w))));
     let o = null, best = -1;
     const mixedUp = l => { const w = l.split(/\s+/), up = x => x.replace(/[^\p{L}]/gu, '').length >= 2 && x === x.toUpperCase(); return w.some(up) && w.some(x => !up(x)); };
     for (const l of nl) { if (!mixedUp(l)) continue; const s = splitOneLine(l); if (s) { o = s; best = 9; break; } } // "Vorname NACHNAME""
     if (!o) for (let k = 0; k + 1 < nl.length; k++) {
       if (nl[k].split(/\s+/).length > 3 || nl[k + 1].split(/\s+/).length > 3) continue;
-      const ga = givenScore(nl[k]), gb = givenScore(nl[k + 1]), sc = Math.abs(ga - gb) + (ga + gb > 0 ? .2 : 0);
+      const ga = givenScore(nl[k]), gb = givenScore(nl[k + 1]), fq = Math.max(...[nl[k], nl[k + 1]].map(l => Math.max(...l.split(/\s+/).map(freqOf)))), sc = Math.abs(ga - gb) + (ga + gb > 0 ? .2 : 0) + fq / 40;
       if (sc > best && (ga >= .5 || gb >= .5)) { best = sc; o = orderPair(nl[k], nl[k + 1]); }
     }
-    if (!o && nl.length >= 2 && (edu || stud)) o = orderPair(nl[0], nl[1]);
+    if (!o && nl.length >= 2 && (edu || stud) && [nl[0], nl[1]].some(l => l.split(/\s+/).some(isGiven))) o = orderPair(nl[0], nl[1]);
     if (!o) return null;
     let nr = (raw.match(/(?:matrikel-?\s?n(?:r|ummer)|kennzahl|sch(?:ü|u)ler(?:innen)?-?\s?n(?:r|ummer))\.?\s*[:.]?\s*([0-9][0-9\/\-]{3,})/i) || [])[1] || '';
     if (!nr) { const li = lines.findIndex(l => /matrikel|kennzahl|sch(ü|u)ler(innen)?-?\s?n(r|ummer)/i.test(l)); if (li >= 0 && lines[li + 1]) nr = (lines[li + 1].match(/\b\d{5,14}\b/) || [''])[0]; }
@@ -498,7 +526,8 @@ const DOCS = (() => {
   // Mitarbeiter-, Dienst-, Pensionisten-, Senioren-, Mitglieds-, Kunden-, Bibliotheksausweise …
   // Namen werden über Merkmale bewertet: Vornamenliste, Groß-/Kleinschreibung, Titel, Beschriftung,
   // Ausschluss von Firmen-, Orts-, Funktions- und Kartenwörtern.
-  const GSTOP = new Set(('gmbh ag kg og eu ltd limited inc llc corp co sa srl bv nv plc se holding group gruppe verband verein bund gesellschaft stiftung ' +
+  const GSTOP = new Set(('verwaltung pflege projektleitung leitung assistenz sekretariat empfang therapie therapeut therapeutin psychologe psychologin arzt arztin engineer software manager management buchhaltung reinigung technik logistik lager vertrieb marketing geschaftsfuhrung geschaftsfuhrer praktikant praktikantin lehrer lehrerin ausbildung kundenservice support it hr ' +
+    'gmbh ag kg og eu ltd limited inc llc corp co sa srl bv nv plc se holding group gruppe verband verein bund gesellschaft stiftung ' +
     'anstalt kasse versicherung bank sparkasse magistrat stadt gemeinde republik ministerium amt polizei bundesheer klinik klinikum krankenhaus spital ' +
     'ordination praxis zentrum center centre universitat university hochschule schule akademie institut service services solutions consulting ' +
     'technologies technology systems international austria osterreich wien vienna graz linz salzburg innsbruck klagenfurt europe ausweis karte card ' +
@@ -605,6 +634,7 @@ const DOCS = (() => {
     if (!best || best.s < 3) return null;
     const o = splitName(best.c);
     if (!o.vorname || !o.nachname) return null;
+    if (!plausible(o.vorname) || !plausible(o.nachname) || !o.vorname.split(/[\s\-]+/).some(isGiven)) return null; // ohne bekannten Vornamen kein Name aus freiem Layout (Foto-/Muster-Störtext)
     const ds = dates(raw, true);
     let geb = labDate(raw, /(geburtsdatum|geb\.?-?\s?datum|geboren|geb\.|date of birth|birth|dob|born)/);
     if (!geb) { const old = ds.filter(x => x.y <= NY - 14); if (old.length === 1) geb = old[0].s; }
@@ -647,8 +677,8 @@ const DOCS = (() => {
     let exp = '';
     for (const m of raw.matchAll(/(?<![\d\/])(0[1-9]|1[0-2])\s?\/\s?(\d{2})(?![\d\/])/g)) { const y = 2000 + +m[2]; if (y >= NY - 1 && y <= NY + 15) { exp = m[1] + '/' + m[2]; } }
     const bic = (raw.toUpperCase().match(/\b(?:BIC|SWIFT)[\s:]*([A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b/) || [])[1] || '';
-    const holder = lines.filter(l => !/\d/.test(l)).map(l => l.replace(/[^\p{L}\s'\-.]/gu, ' ').replace(/\s+/g, ' ').trim())
-      .filter(l => l && l === l.toUpperCase() && !BANKW.test(l) && l.split(' ').length >= 2 && l.split(' ').length <= 4 && nameLoose(l));
+    const holder = lines.flatMap(l => l.split(/\s{3,}|\|/)).filter(l => !/\d/.test(l)).map(l => l.replace(/[^\p{L}\s'\-.]/gu, ' ').replace(/\s+/g, ' ').trim())
+      .filter(l => l && l === l.toUpperCase() && !BANKW.test(l) && l.split(' ').length >= 2 && l.split(' ').length <= 4 && nameLoose(l) && plausible(l));
     let o = {};
     if (holder.length) { const w = holder[holder.length - 1].split(' '); let k = 0; while (k < w.length - 1 && isGiven(w[k])) k++; o = k >= 1 ? { vorname: w.slice(0, k).join(' '), nachname: w.slice(k).join(' ') } : { vorname: w.slice(0, -1).join(' '), nachname: w[w.length - 1], unsicher: true }; }
     return { typ: 'Bankkarte', iban, ibanOk: !!iban, bic, karte: pan ? brand + ' •••• ' + pan.slice(-4) : '', kartenAblauf: exp, ...o, bank: true };
@@ -659,8 +689,9 @@ const DOCS = (() => {
     const dbl = v => v.replace(/ä[aä]|aä/g, 'ä').replace(/ö[oö]|oö/g, 'ö').replace(/ü[uü]|uü/g, 'ü').replace(/Ä[AÄ]|AÄ/g, 'Ä').replace(/Ö[OÖ]|OÖ/g, 'Ö').replace(/Ü[UÜ]|UÜ/g, 'Ü');
     const dj = v => v.replace(/Ð/g, 'Đ');
     // Ł am Wortanfang wird oft als t/+ gelesen: nur korrigieren, wenn daraus ein bekannter Vorname wird
-    const lw = v => v.split(' ').map(w => /^[t+]\p{Ll}{3,}/u.test(w) && !isGiven(w) && isGiven('L' + w.slice(1)) ? (o.fixL = true, 'Ł' + w.slice(1)) : w).join(' ');
-    o.nachname = cap(dj(dbl(fixI(o.nachname || '')))); o.vorname = cap(lw(dj(dbl(fixI(o.vorname || ''))))); return o;
+    const lw = v => v.split(' ').map(w => /^[t+]\p{Ll}{3,}/u.test(w) && !isGiven(w) && isGiven('L' + w.slice(1)) ? (o.fixL = true, (/^(ukasz|ucj|ech|ucyn|ucek|ubomir|udmi)/i.test(w.slice(1)) ? 'Ł' : 'L') + w.slice(1)) : w).join(' ');
+    const dn = v => (v || '').split(/\s+/).filter(w => w && !noiseTok(w)).join(' ');
+    o.nachname = cap(dj(dbl(fixI(dn(o.nachname))))); o.vorname = cap(lw(dj(dbl(fixI(dn(o.vorname)))))); return o;
   }
   // einzelne Namenszeile (z. B. gezielt nachgelesen) genauso aufbereiten wie im Ausweis-Parser
   const NLAB = /^(name|vorname|vornamen|nachname|familienname|surname|given|names?|nom|pr[ée]noms?|cognome|nome|apellidos?|nazwisko|imiona?)$/i;
@@ -694,6 +725,8 @@ const DOCS = (() => {
     if (/[bcdfghjklmnpqrstvwxzß]{5,}/i.test(strip(n))) return false;
     if (n.split(/[\s\-'’]+/).some(w => w.length > 1 && /\p{Ll}\p{Lu}/u.test(w) && !/^(Mc|Mac|De|Di|Da|La|Le|Van|Von|O)\p{Lu}/u.test(w))) return false;
     if (!/[aeiouyäöüàáâãåæèéêëìíîïòóôõøùúûýœ]/i.test(n)) return false;
+    if (n.split(/[\s\-]+/).some(w => { const f = sk(w); return f.length === 2 && !/^(de|di|da|du|le|la|al|el|zu|af|av|do|li|lu|wu|xu|yu|hu|he|ho|ma|ng|su|ye|ko|oh|im|an|yi|gu|qi|ji|bo|jo|ly|vu|to|ha|ka|na|ra|ta|bi|fu|mo|lo|ba)$/.test(f); })) return false;
+    if (hasNoise(n)) return false;
     return n.replace(/(^|[\s\-])\p{L}['’]/gu, '$1').split(/[\s\-'’]+/).filter(Boolean).every(w => w.replace(/[^\p{L}]/gu, '').length >= 2);
   }
   // ---------- Namen entscheiden: viele Lesungen (Bilder, Lesemodelle, Karten) → ein Name ----------
@@ -789,12 +822,12 @@ const DOCS = (() => {
   // Länder, deren Namen oft Akzente tragen: ohne erkannte Akzente nie grün
   const DIAC = /^(FRA|ESP|PRT|ITA|POL|CZE|SVK|HUN|ROU|HRV|SVN|SRB|BIH|MNE|MKD|ALB|TUR|ISL|DNK|NOR|SWE|FIN|EST|LVA|LTU|NLD|BEL|LUX|GRC|BGR|AUT|DEU|D|CHE|LIE|BRA|MEX|ARG|COL|CHL|PER|VEN|VNM)$/;
   const accentRisk = m => !!m && DIAC.test(m.nation || m.land || '') && !!m.vizAscii && !/^(AUT|DEU|D|CHE|LIE)$/.test(m.nation || m.land || '');
-  return { noName: t => NONAME.test(t || ''), lexAlt, normName, accentRisk, parseGeneric, fold, shape, lev, rover, decideName, lexScore, cap, parse, parseMRZ, fuseVIZ, svCheck, chk, setNames, isGiven, nk, maskPan, plausible };
+  return { noiseTok, hasNoise, noName: t => NONAME.test(t || '') || hasNoise(t), lexAlt, normName, accentRisk, parseGeneric, fold, shape, lev, rover, decideName, lexScore, cap, parse, parseMRZ, fuseVIZ, svCheck, chk, setNames, isGiven, nk, maskPan, plausible };
 })();
 const $=id=>document.getElementById(id);
 const DBG=location.search.includes('debug');if(DBG)document.documentElement.classList.add('debug');
 const base=new URL('.',location.href).href;
-const SECS=['s0','s1','s3','s4','s5','s6'];
+const SECS=['s0','s1','s3','s4','s5','s6','s7'];
 const show=id=>{for(const s of SECS)$(s).hidden=s!==id;window.scrollTo(0,0)};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let wA=null,wB=null,wC=null,wD=null,dBusy=false,vgen=0,dTimes=[],stream=null,scanning=false,busy=false,tFlow=0,tScan=0,frames=0,votes={},raws=[],scans=[],people=[],grace=0,times=[],cool=0,loopId=0,buf=[],shh=[],skipN=0,deepOn=false,relax=false,dupSeen=false,lastQuad=false,frameDup=false,sameNext=false,grpN=0,mrzSeen=false;
@@ -818,7 +851,7 @@ const WL='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
   }catch(e){setL(0,'Erkennung konnte nicht geladen werden: '+e)}
 })();
 $('start').onclick=()=>{tFlow=performance.now();startCam()};
-if(location.search.includes('debug'))window.__t={votes:()=>JSON.stringify(Object.fromEntries(Object.entries(votes).map(([k,v])=>[k,{n:v.n,lv:v.latViz,ar:v.accRisk,viz:v.viz,val:v.valid,f:v.f,x:Object.fromEntries(Object.entries(v.x||{}).map(([q,X])=>[q,Object.fromEntries(Object.entries(X).map(([w,e])=>[w,[e.n,e.b,e.fr.size,e.hr?e.hr.size:-1,e.fp,e.fc,e.d||0]]))]))}]))),cropFrame:()=>cropFrame(),grab:()=>grabView(),textDir:c=>textDir(c),rotC:(c,d)=>rotC(c,d),people:()=>{buildPeople();return JSON.stringify(people.map(p=>({f:p.f,nm:p.nm,src:p.src})))},addScan:o=>{scans.push(o)},setScans:a=>{scans=a;people=[]},enhance:(c,m,pt,a,r)=>enhance(c,m,pt,a,r),skew:c=>skew(c),analyze:c=>analyze(c),warp:(c,a)=>warpCard(c,a),ocr:async(c,w)=>(await (w==='B'?wB:w==='C'?wC:w==='D'?wD:wA).recognize(c)).data.text,dReady:()=>!!wD,dTimes:()=>dTimes.slice(),strips:c=>stripsText(wB,c),parse:t=>DOCS.parse(t),stop:()=>{scanning=false;loopId++}};
+if(location.search.includes('debug'))window.__t={votes:()=>JSON.stringify(Object.fromEntries(Object.entries(votes).map(([k,v])=>[k,{n:v.n,lv:v.latViz,ar:v.accRisk,viz:v.viz,val:v.valid,f:v.f,x:Object.fromEntries(Object.entries(v.x||{}).map(([q,X])=>[q,Object.fromEntries(Object.entries(X).map(([w,e])=>[w,[e.n,e.b,e.fr.size,e.hr?e.hr.size:-1,e.fp,e.fc,e.d||0]]))]))}]))),cropFrame:()=>cropFrame(),grab:()=>grabView(),textDir:c=>textDir(c),rotC:(c,d)=>rotC(c,d),people:()=>{buildPeople();return JSON.stringify(people.map(p=>({f:p.f,nm:p.nm,src:p.src})))},addScan:o=>{scans.push(o)},setScans:a=>{scans=a;people=[]},enhance:(c,m,pt,a,r)=>enhance(c,m,pt,a,r),skew:c=>skew(c),analyze:c=>analyze(c),warp:(c,a)=>warpCard(c,a),setp:(w,p)=>(w==='B'?wB:w==='D'?wD:wA).setParameters(p),feed:async urls=>{FEED=urls?await Promise.all(urls.map(u=>new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.onerror=j;i.src=u}))):null;feedI=0;return FEED?FEED.length:0},reset:async()=>{FEED=null;for(let i=0;i<200&&(busy||dBusy);i++)await sleep(25);scans=[];people=[];raws=[];resetVotes();renderDocList()},scans:()=>JSON.stringify(scans.map(o=>({typ:o.typ,vn:o.vorname,nn:o.nachname,geb:o.geb,sv:o.sv,ver:!!o.verified,sec:o.sec,unread:!!o.nameUnread}))),ocr:async(c,w)=>(await (w==='B'?wB:w==='C'?wC:w==='D'?wD:wA).recognize(c)).data.text,dReady:()=>!!wD,dTimes:()=>dTimes.slice(),strips:c=>stripsText(wB,c),parse:t=>DOCS.parse(t),stop:()=>{scanning=false;loopId++}};
 
 function resetVotes(){vgen++;mrzSeen=false;focus=null;rectMiss=0;votes={};grace=0;times=[];frames=0;buf=[];shh=[];skipN=0;relax=false;dupSeen=false;frameDup=false;for(const k of ['kSv','kName','kGeb'])$(k).classList.remove('on')}
 async function startCam(){
@@ -899,8 +932,10 @@ async function openCam(id){
   return navigator.mediaDevices.getUserMedia({audio:false,video:{...base,width:{ideal:1920},height:{ideal:1440}}});
 }
 let VIEW=null;
+let FEED=null,feedI=0;
 function grabView(){
-  const v=$('vid'),c=v.parentElement,g=$('guide'),vw=v.videoWidth,vh=v.videoHeight;if(!vw)return null;
+  const fd=FEED&&FEED.length?FEED[feedI++%FEED.length]:null;
+  const v=fd||$('vid'),c=$('vid').parentElement,g=$('guide'),vw=fd?fd.width:v.videoWidth,vh=fd?fd.height:v.videoHeight;if(!vw)return null;
   const cr=c.getBoundingClientRect(),gr=g.getBoundingClientRect(),sc=Math.max(cr.width/vw,cr.height/vh);
   const sw=Math.min(vw,cr.width/sc),sh=Math.min(vh,cr.height/sc),sx=(vw-sw)/2,sy=(vh-sh)/2,k=Math.min(1,4096/sw),W=Math.round(sw*k),H=Math.round(sh*k);grabView.k=k;
   if(!VIEW||VIEW.width!==W||VIEW.height!==H){VIEW=mkC(W,H);VIEW.getContext('2d',{willReadFrequently:true})}
@@ -1011,6 +1046,10 @@ function skew(src){
   return ang;
 }
 // Bild für die Texterkennung: Kontrast strecken; 'grn' Grünanteil, 'bin' Schwarz-Weiß, 'shp' nachgeschärft
+// Kästchen-Layouts (EKVK-Rückseite) liest das Modell als „Spalte“ (Modus 4) zuverlässiger als als Block (Modus 6)
+const recP=(w,img,ps)=>ps?w.setParameters({tessedit_pageseg_mode:ps}).then(()=>w.recognize(img)).then(r=>w.setParameters({tessedit_pageseg_mode:'6'}).then(()=>r)):w.recognize(img);
+// dunkle Karte (z. B. blaue EKVK-Rückseite, Bankkarten): mittlere Helligkeit klein
+function darkCard(src){const c=mkC(48,30),x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,0,0,48,30);const d=x.getImageData(0,0,48,30).data;let k=0;for(let i=0;i<d.length;i+=4)if(d[i]*.3+d[i+1]*.59+d[i+2]*.11<110)k++;return k/(d.length/4)>.4} // großteils dunkler Untergrund (auch mit hellen Kästchen)
 function enhance(src,mode,part,ang,rect){
   if(ang){const r=mkC(src.width,src.height),rx=r.getContext('2d');rx.fillStyle='#FFFFFF';rx.fillRect(0,0,r.width,r.height);rx.translate(r.width/2,r.height/2);rx.rotate(ang*Math.PI/180);rx.drawImage(src,-src.width/2,-src.height/2);src=r}
   const sw=src.width,sh=src.height,y0=part==='bottom'?Math.round(sh*.5):0,hh=sh-y0;
@@ -1019,7 +1058,21 @@ function enhance(src,mode,part,ang,rect){
   x.imageSmoothingQuality='high';x.drawImage(src,0,y0,sw,hh,0,0,w,h);
   const d=x.getImageData(0,0,w,h),q=d.data,n=w*h,g=new Float32Array(n),hist=new Array(256).fill(0);
   const gch=mode==='grn';for(let i=0,j=0;i<q.length;i+=4,j++){const v=gch?q[i+1]:(q[i]*.3+q[i+1]*.59+q[i+2]*.11)|0;g[j]=v;hist[v]++}
-  if(mode==='nrm'){// Hintergrund ausgleichen: farbige/dunkle Flächen werden weiß, Schrift bleibt (für Karten mit Kästchen auf Farbe)
+  if(mode==='pol'){// Hell/Dunkel je Umgebung angleichen: wo der Untergrund dunkel ist (helle Schrift auf blauer/dunkler Karte), wird umgekehrt – Schrift immer dunkel auf hell
+    const r=Math.max(6,Math.round(w*.009)),mx=new Float32Array(n),mn=new Float32Array(n),t1=new Float32Array(n),t2=new Float32Array(n),I=new Float64Array((w+1)*(h+1));
+    for(let y=0;y<h;y++){const o=y*w;for(let xx=0;xx<w;xx++){let a=0,b=255;for(let i=Math.max(0,xx-r),e=Math.min(w-1,xx+r);i<=e;i++){const v=g[o+i];if(v>a)a=v;if(v<b)b=v}t1[o+xx]=a;t2[o+xx]=b}}
+    for(let xx=0;xx<w;xx++)for(let y=0;y<h;y++){let a=0,b=255;for(let i=Math.max(0,y-r),e=Math.min(h-1,y+r);i<=e;i++){const j=i*w+xx;if(t1[j]>a)a=t1[j];if(t2[j]<b)b=t2[j]}mx[y*w+xx]=a;mn[y*w+xx]=b}
+    for(let y=0;y<h;y++){let rs=0;for(let xx=0;xx<w;xx++){rs+=g[y*w+xx];I[(y+1)*(w+1)+xx+1]=I[y*(w+1)+xx+1]+rs}}
+    const D=new Uint8Array(n),J=new Float64Array((w+1)*(h+1)),r2=2*r;
+    for(let y=0;y<h;y++){const y0=Math.max(0,y-r),y1=Math.min(h,y+r+1);for(let xx=0;xx<w;xx++){const x0=Math.max(0,xx-r),x1=Math.min(w,xx+r+1),j=y*w+xx;
+      const m=(I[y1*(w+1)+x1]-I[y0*(w+1)+x1]-I[y1*(w+1)+x0]+I[y0*(w+1)+x0])/((y1-y0)*(x1-x0));D[j]=(mx[j]-mn[j]<40?m<115:(m-mn[j])<(mx[j]-m))?1:0}}
+    // Entscheidung glätten (Mehrheit in größerer Umgebung) – sonst Löcher in dicken Strichen
+    for(let y=0;y<h;y++){let rs=0;for(let xx=0;xx<w;xx++){rs+=D[y*w+xx];J[(y+1)*(w+1)+xx+1]=J[y*(w+1)+xx+1]+rs}}
+    hist.fill(0);
+    for(let y=0;y<h;y++){const y0=Math.max(0,y-r2),y1=Math.min(h,y+r2+1);for(let xx=0;xx<w;xx++){const x0=Math.max(0,xx-r2),x1=Math.min(w,xx+r2+1),j=y*w+xx;
+      if((J[y1*(w+1)+x1]-J[y0*(w+1)+x1]-J[y1*(w+1)+x0]+J[y0*(w+1)+x0])*2>(y1-y0)*(x1-x0))g[j]=255-g[j];hist[g[j]|0]++}}
+  }
+  if(mode==='nrm'||mode==='pol'){// Hintergrund ausgleichen: farbige/dunkle Flächen werden weiß, Schrift bleibt (für Karten mit Kästchen auf Farbe)
     const r=7,tmp=new Float32Array(n),mxv=new Float32Array(n);
     for(let y=0;y<h;y++){const o=y*w;for(let xx=0;xx<w;xx++){let m=0;for(let i=Math.max(0,xx-r),e=Math.min(w-1,xx+r);i<=e;i++)if(g[o+i]>m)m=g[o+i];tmp[o+xx]=m}}
     for(let xx=0;xx<w;xx++)for(let y=0;y<h;y++){let m=0;for(let i=Math.max(0,y-r),e=Math.min(h-1,y+r);i<=e;i++)if(tmp[i*w+xx]>m)m=tmp[i*w+xx];mxv[y*w+xx]=m}
@@ -1073,29 +1126,32 @@ function nameDec(V,k){const X=V.x[k]||{},c=V._dc||(V._dc={});if(c[k]&&c[k].ver==
 function nameOf(V,k){const d=nameDec(V,k);return d?d.value:''}
 // gesichert: genau diese Schreibweise in mind. 2 Bildern, klare Mehrheit, Sonderzeichen vom Sonderzeichen-Modell bestätigt
 // (deutsche Umlaute/ß liest auch das deutsche Modell sicher), unbekannter Vorname braucht 3 Bilder
-function nameSure(V,k,v){if(!v)return true;const d=nameDec(V,k);if(!d||d.value!==v||!d.exact||d.exact.t!==v||d.lexFix)return false;const e=d.exact,hr=e.hr?e.hr.size:0;
-  if(hr<2)return false; // mind. 2 ausreichend große, scharfe Bilder
-  if(e.b<1&&!(/^[\x00-\x7F’äöüÄÖÜß]*$/.test(v)&&!asc(v)))return false;
-  if(d.conflict)return false;
+const NS=c=>{nameSure.why=c;return false};
+function nameSure(V,k,v){if(!v)return true;const d=nameDec(V,k);if(!d||d.value!==v||!d.exact||d.exact.t!==v||d.lexFix)return NS(d&&d.lexFix?'Lexikon-Korrektur':'Lesungen uneinig');const e=d.exact,hr=e.hr?e.hr.size:0;
+  if(hr<2)return NS('zu wenige scharfe Bilder'); // mind. 2 ausreichend große, scharfe Bilder
+  if(e.b<1&&!(/^[\x00-\x7F’äöüÄÖÜß]*$/.test(v)&&!asc(v)))return NS('Sonderzeichen unbestätigt');
+  if(d.conflict)return NS('Konflikt');
+  // ein anderer, deutlich verschiedener Name wurde ebenfalls in ≥2 scharfen Bildern gelesen → Feldzuordnung unsicher, nie grün
+  if(d.clusters.slice(1).some(c=>c.vs.some(w=>(w.hr?w.hr.size:0)>=2&&DOCS.plausible(w.t))))return NS('zweiter Name');
   const sameBut=w=>nna(w)<nna(v)&&DOCS.fold(w.replace(/ß/g,'b'))===DOCS.fold(v.replace(/ß/g,'b'));
-  if(d.top.vs.some(w=>w.t!==v&&w.f.size>=2&&!sameBut(w.t)&&w.n*2>=e.n))return false;
-  if(k==='vorname'&&DOCS.lexScore(v)<1&&(hr<3||DOCS.lexAlt(v).length))return false; // unbekannter Vorname: 3 Bilder und keine verwechselbare bekannte Schreibweise
+  if(d.top.vs.some(w=>w.t!==v&&w.f.size>=2&&!sameBut(w.t)&&w.n*2>=e.n))return NS('Variante gleich stark');
+  if(k==='vorname'&&DOCS.lexScore(v)<1&&(hr<3||DOCS.lexAlt(v).length))return NS('unbekannter Vorname'); // unbekannter Vorname: 3 Bilder und keine verwechselbare bekannte Schreibweise
   // beide Lesemodelle (Deutsch und Sonderzeichen) müssen dieselben Buchstaben gelesen haben – unterschiedliche Fehlerbilder, gemeinsamer Fehler sehr unwahrscheinlich
   const fb=x=>DOCS.fold(x.replace(/ß/g,'b')).replace(/[^a-z]/g,''),fv=fb(v);let ra=0,rb=0,rd=0;const dBy={};
   for(const [w,f] of Object.entries(V.x[k]||{})){const g=fb(w),dd=f.d||0;if(dd)dBy[g]=(dBy[g]||0)+dd;if(g===fv){ra+=f.n-f.b;rb+=f.b-dd;rd+=dd}}
   const dAll=Object.values(dBy).reduce((a,b)=>a+b,0);
   // genaues Lesemodell D: hat es die Zeile gelesen, muss es mehrheitlich genau diese Buchstaben gelesen haben (sonst nie grün)
-  if(dAll&&(rd<1||Object.entries(dBy).some(([g,c])=>g!==fv&&c>=rd)))return false;
+  if(dAll&&(rd<1||Object.entries(dBy).some(([g,c])=>g!==fv&&c>=rd)))return NS('Modell D widerspricht');
   // D geladen, aber noch nicht dran: kurz auf seine Lesung warten (höchstens 3 Versuche)
-  if(!dAll&&wD&&V.foc&&(V.dTry||0)<3)return false;
+  if(!dAll&&wD&&V.foc&&(V.dTry||0)<3)return NS('warte auf Modell D');
   // mindestens zwei von drei unabhängigen Lesemodellen (Deutsch, Latein schnell, Latein genau) lesen dieselben Buchstaben
-  if((ra>=1)+(rb>=1)+(rd>=1)<2)return false;
+  if((ra>=1)+(rb>=1)+(rd>=1)<2)return NS('weniger als 2 Modelle');
   // ganze Karte und gezielt nachgelesene Zeile müssen übereinstimmen (verschiedene Bildausschnitte → verschiedene Fehler)
-  if(V.foc&&!(e.fp>=1&&e.fc>=1))return false;
+  if(V.foc&&!(e.fp>=1&&e.fc>=1))return NS('Zeile ≠ Karte');
   // dünne Striche (I l i 1) sind das Hauptrisiko: jede nennenswerte Lesung mit anderen dünnen Strichen → prüfen
   const tk=x=>fb(x).replace(/[il1j]/g,''),tv=tk(v);
-  if(Object.entries(V.x[k]||{}).some(([w,f])=>fb(w)!==fv&&tk(w)===tv&&f.n>=Math.max(1,.2*e.n)))return false;
-  return true}
+  if(Object.entries(V.x[k]||{}).some(([w,f])=>fb(w)!==fv&&tk(w)===tv&&f.n>=Math.max(1,.2*e.n)))return NS('dünne Striche (I/l/1)');
+  nameSure.why='';return true}
 function voteName(V,k,t,src,fr,res){if(!t)return;fr=fr??frames;res=res??curRes;const key=nkey(t);V.f[k]=V.f[k]||{};V.f[k][key]=(V.f[k][key]||0)+1;V.fr[k]=V.fr[k]||{};(V.fr[k][key]=V.fr[k][key]||new Set()).add(fr);
   const X=V.x[k]=V.x[k]||{},e=X[t]=X[t]||{fr:new Set(),hr:new Set(),n:0,b:0,d:0,fp:0,fc:0,key};e.fr.add(fr);if(res>=HIRES)e.hr.add(fr);e.n++;e.fc++;V.foc=true;if(src==='B'||src==='D')e.b++;if(src==='D')e.d=(e.d||0)+1;V.ver=(V.ver||0)+1}
 const topv=(V,k)=>{if(k==='nachname'||k==='vorname')return nameOf(V,k);const key=topKey(V,k);return key?V.d[k+'|'+key]||key:''};
@@ -1107,6 +1163,8 @@ function resultOf(b){const V=votes[b],t=V.generic?Object.entries(V.tc).sort((x,y
   o.kandidaten=[...V.kand].filter(c=>nkey(c)!==nkey(o.nachname||'')&&nkey(c)!==nkey(o.vorname||'')).slice(0,4);return o}
 // Namen gelten nur als sicher, wenn sie unabhängig bestätigt sind
 function verifiedOf(t,V,o){
+  // Nachname gleich einem Vornamen-Teil („Julia Sara | Sara“) = vertauschte/doppelte Zeile → nie grün
+  if(o.nachname&&o.vorname&&o.vorname.split(/[\s\-]+/).some(t=>DOCS.fold(t)===DOCS.fold(o.nachname)))return false;
   const pl=(!o.nachname||DOCS.plausible(o.nachname))&&(!o.vorname||DOCS.plausible(o.vorname));if(!pl||V.fixL)return false;
   if(V.mrz)return !!V.valid&&!!V.viz&&(!V.accRisk||!!V.latViz);
   if(!nameSure(V,'nachname',o.nachname)||!nameSure(V,'vorname',o.vorname))return false;
@@ -1114,7 +1172,7 @@ function verifiedOf(t,V,o){
   if(V.generic)return frv(V,'nachname')>=3&&frv(V,'vorname')>=3&&DOCS.isGiven((o.vorname||'').split(/[\s\-]/)[0]);
   if(V.schwach)return false;
   const f2=k=>!o[k]||frv(V,k)>=2;
-  if(t==='Bankkarte')return (!!o.iban||!!o.karte)&&f2('nachname')&&f2('vorname');
+  if(t==='Bankkarte')return (!!o.iban||!!o.karte)&&!!o.nachname&&f2('nachname')&&f2('vorname'); // grün nur mit gelesenem Namen
   return !!o.nachname&&!!o.vorname&&frv(V,'nachname')>=2&&frv(V,'vorname')>=2;
 }
 const strongSv=o=>{const b6=o.geb?o.geb.slice(0,2)+o.geb.slice(3,5)+o.geb.slice(8,10):'';return o.svOk&&b6&&o.sv.replace(' ','').slice(4)===b6};
@@ -1124,7 +1182,7 @@ function complete(b){
     return now-grace>ms&&nf>=3||now-grace>ms*2};
   if(t==='Bankkarte'){
     if(!(o.ibanOk||(o.karte&&frv(V,'karte')>=2)))return false;
-    if(!o.nachname||o.verified)return true;return wait(2500);
+    if(o.verified)return true;return wait(o.nachname?2500:5000); // ohne Namen erst nach mehr Bildern übernehmen (Name wird oft erst später gelesen)
   }
   if(!o.nachname)return false;
   if(V.mrz){if(!(V.valid||(cntv(V,'nummer')>=2&&cntv(V,'geb')>=2)))return false;
@@ -1154,11 +1212,18 @@ function takeAll(list){
   for(const b of types)if(scanning&&complete(b)){accept(resultOf(b));return true}
   return false;
 }
+// Wörter mit sehr niedriger Lesesicherheit (Foto, Muster, Spiegelung) dürfen keinen Namen liefern
+let WA=null;
+function confFilter(o){if(!o||!WA||!WA.length)return o;const fw=t=>DOCS.fold(t||'').replace(/[^a-z]/g,'');
+  for(const k of ['nachname','vorname']){const v=o[k];if(!v)continue;const toks=v.split(/[\s\-]+/).map(fw).filter(t=>t.length>1);
+    const low=toks.some(t=>{const hits=WA.filter(w=>{const f=fw(w.text);return f&&(f===t||f.includes(t)||t.includes(f)&&f.length>2)});return hits.length&&Math.max(...hits.map(w=>w.confidence||0))<35});
+    if(low){o[k]='';o.lowConf=true}}
+  return o}
 function digest(ta,tb,tc,tbo){
   const isM=tb.startsWith('MRZ\n');
   let m=DOCS.parseMRZ(tc);if(isM){const m2=DOCS.parseMRZ(tb);if(m2&&(!m||(m2.valid&&!m.valid)))m=m2}
   if(m){DOCS.fuseVIZ(m,ta,isM?'':tb);return takeAll([[m,tc,'M']])}
-  const r=takeAll([[DOCS.parse(ta),ta,'A'],[isM||!tb?null:DOCS.parse(tb),tb,'B']]);
+  const r=takeAll([[confFilter(DOCS.parse(ta)),ta,'A'],[isM||!tb?null:DOCS.parse(tb),tb,'B']]);
   if(!r&&tbo&&tbo.focus)return focusVote(tbo.focus);
   return r;
 }
@@ -1231,11 +1296,11 @@ async function loop(id){
       let geo=null;if(rect){const w0=warpCard(view.cv,an);if(ori.base<0)ori.base=textDir(w0)==='v'?90:0;src=rotC(w0,ori.base+(ori.flip?180:0));geo={...warpCard.geo,deg:ori.base+(ori.flip?180:0)}}
       else{src=scaleTo(cropOf(view.cv,view.g,2000),1400);ang=skew(src);if(rectMiss>=3)rectMiss=0}
       frameDup=false;lastQuad=!!an.quad;
-      const T2=performance.now(),t0=performance.now(),soft=an.sharp<smax*.8,runC=mrzSeen||frames%3===1,st=rect&&focus&&!mrzSeen?focusStack(src):null,useFocus=!!st&&frames%4!==0;
+      const T2=performance.now(),t0=performance.now(),soft=an.sharp<smax*.8,dk=darkCard(src),runC=mrzSeen||frames%3===1,st=rect&&focus&&!mrzSeen?focusStack(src):null,useFocus=!!st&&frames%4!==0;
       if(st&&wD&&!dBusy)runD(st,focus.bk,frames,curRes);
       const [ra,tb,tc]=await Promise.all([
-        mrzSeen&&frames%2===0?stripsText(wA,enhance(src,'lum','',ang,rect)).then(t=>({text:t,words:[],confidence:60})):wA.recognize(enhance(src,frames%2?'nrm':soft?'shp':'lum','',ang,rect)).then(r=>r.data),
-        mrzSeen&&frames%2===0?mrzB(src,ang,rect):useFocus?wB.recognize(st.c).then(r=>({focus:stackRead(r.data,st.parts)})):wB.recognize(enhance(src,frames%2?(soft?'shp':'lum'):'nrm','',ang,rect)).then(r=>r.data.text),
+        mrzSeen&&frames%2===0?stripsText(wA,enhance(src,'lum','',ang,rect)).then(t=>({text:t,words:[],confidence:60})):recP(wA,enhance(src,dk&&frames%2===0?'pol':frames%2?'nrm':soft?'shp':'lum','',ang,rect),dk&&frames%2===0?'4':'').then(r=>r.data),
+        mrzSeen&&frames%2===0?mrzB(src,ang,rect):useFocus?wB.recognize(st.c).then(r=>({focus:stackRead(r.data,st.parts)})):recP(wB,enhance(src,dk&&frames%2?'pol':frames%2?(soft?'shp':'lum'):'nrm','',ang,rect),dk&&frames%2?'4':'').then(r=>r.data.text),
         runC?wC.recognize(enhance(src,'lum','bottom',ang,rect)).then(r=>r.data.text):Promise.resolve('')]);
       const ta=ra.text||'',tbs=typeof tb==='string'?tb:'';
       // maschinenlesbare Zeile nur bei echter <<<-Zeile annehmen (das MRZ-Modell liest Muster sonst leicht als <)
@@ -1243,7 +1308,7 @@ async function loop(id){
       times.push(Math.round(performance.now()-t0));
       if(window.__t)(window.__tm=window.__tm||[]).push([Math.round(T1-T0),Math.round(T2-T1),Math.round(performance.now()-T2),rect?1:0,useFocus?1:0,runC?1:0]);
       if(scanning&&id===loopId){
-        const n0=scans.length;digest(ta,tbs,tc,typeof tb==='object'?tb:null);
+        const n0=scans.length;WA=ra.words||null;digest(ta,tbs,tc,typeof tb==='object'?tb:null);WA=null;
         if(rect&&scans.length===n0){
           // kaum lesbarer Text auf einer gefundenen Karte → Karte steht vielleicht auf dem Kopf oder ist gedreht
           const ok=/[A-Za-zÄÖÜäöü]{3,}/.test(ta)&&(ra.confidence||0)>=45;
@@ -1336,6 +1401,34 @@ function hudRows(an,o,V){
   const el=$('hudlog');if(!el)return;const ic={ok:'✓',wa:'!',no:'✗',run:'›'};
   el.innerHTML=`<div class="hh"><span>Analyse · ${wD?4:3} Lesemodelle${$('vid').videoWidth?' · Kamera '+$('vid').videoWidth+'×'+$('vid').videoHeight:''}</span><span>Bild ${frames}</span></div>`+rows.map(w=>`<div class="r"><span class="${w.st}">${ic[w.st]}</span><span class="k">${esc(w.lab)}</span><span class="v${w.st==='run'?' cur':''}">${esc(w.val)}</span></div>`).join('');
 }
+// ---------- Diagnose: jede Erfassung und jede Korrektur wird OHNE Personendaten mitgeschrieben (nur auf diesem Gerät) ----------
+// So lernt die Erkennung aus echten Fehlern: der Export zeigt, welche Prüfung wie oft scheitert und welche Buchstaben verwechselt werden.
+const DIAGK='kompassDiag',VER='10.1';
+const diagLoad=()=>{try{return JSON.parse(localStorage.getItem(DIAGK)||'[]')}catch(e){return []}};
+const diagAdd=r=>{try{const a=diagLoad();a.push(Object.assign({v:VER,ts:new Date().toISOString().slice(0,16)},r));while(a.length>400)a.shift();localStorage.setItem(DIAGK,JSON.stringify(a))}catch(e){}};
+// Buchstaben-Änderungen zwischen gelesenem und korrigiertem Namen – nur Zeichenpaare und Position, nie der Name
+function editOps(a,b){a=a||'';b=b||'';if(!a||!b)return [!a?'Feld war leer':'Feld geleert'];const m=a.length,n=b.length,D=[...Array(m+1)].map((_,i)=>[i,...Array(n).fill(0)]);for(let j=1;j<=n;j++)D[0][j]=j;
+  for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)D[i][j]=Math.min(D[i-1][j]+1,D[i][j-1]+1,D[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  if(D[m][n]>Math.max(2,Math.ceil(n*.5)))return ['neu eingegeben'];const ops=[],pos=i=>i===0?'Anfang':i>=m-1?'Ende':'Mitte';let i=m,j=n;
+  while(i>0||j>0){if(i>0&&j>0&&D[i][j]===D[i-1][j-1]+(a[i-1]===b[j-1]?0:1)){if(a[i-1]!==b[j-1])ops.push(a[i-1]+'→'+b[j-1]+' '+pos(i-1));i--;j--}else if(i>0&&D[i][j]===D[i-1][j]+1){ops.push('−'+a[i-1]+' '+pos(i-1));i--}else{ops.push('+'+b[j-1]+' '+pos(i));j--}}
+  return ops.reverse().slice(0,6)}
+function diagScan(o,V){const avg=times.length?Math.round(times.reduce((a,b)=>a+b,0)/times.length):0,v=$('vid'),why={},mod={};
+  for(const [k,c] of [['nachname','nn'],['vorname','vn']]){if(!o[k]||!V){why[c]=o[k]?'':'leer';continue}const ok=nameSure(V,k,o[k]);why[c]=ok?'':nameSure.why;mod[c]=modelMarks(V,k,o[k])}
+  const sel=$('camSel'),cam=sel&&sel.selectedOptions&&sel.selectedOptions[0]?sel.selectedOptions[0].textContent:'';
+  diagAdd({t:'scan',typ:o.typ,gruen:!!o.verified,s:+(o.sec||0).toFixed(1),bilder:frames,msBild:avg,kamera:(v.videoWidth||0)+'×'+(v.videoHeight||0),kameraArt:cam,kartePx:Math.round(curRes),ecken:(HUD.cm||[]).filter(Boolean).length,modellD:!!wD,merkmale:o.why||[],warum:why,modelle:mod,svFalsch:!!o.svBad,nameLeer:!!o.nameUnread})}
+function diagCorrections(){for(const p of people){if(!p.o0||p.o0.done)continue;p.o0.done=true;
+  for(const [k,c] of [['nachname','nn'],['vorname','vn']]){const a=p.o0[k],b=p.f[k];if((a||'')===(b||''))continue;
+    const sw=p.o0[k==='nachname'?'vorname':'nachname']===b;diagAdd({t:'korrektur',feld:c,typ:p.src.join('+'),warSicher:!!(p.o0.sure&&p.o0.sure[k]),art:sw?['Vor-/Nachname vertauscht']:editOps(a,b)})}}}
+function renderDiag(){const a=diagLoad(),sc=a.filter(r=>r.t==='scan'),ko=a.filter(r=>r.t==='korrektur'),cnt=(arr,f)=>{const m={};for(const r of arr)for(const x of [].concat(f(r)).filter(Boolean))m[x]=(m[x]||0)+1;return Object.entries(m).sort((x,y)=>y[1]-x[1]).slice(0,8)};
+  const g=sc.filter(r=>r.gruen).length,avg=sc.length?(sc.reduce((s,r)=>s+r.s,0)/sc.length).toFixed(1).replace('.',','):'–';
+  const row=(l,v)=>`<span>${esc(l)}</span><b>${esc(v)}</b>`,list=(t,e)=>e.length?`<div class="dgh">${esc(t)}</div><div class="dg">${e.map(([x,n])=>row(x,n+'×')).join('')}</div>`:'';
+  $('diagbox').innerHTML=`<div class="dg">${row('Erfassungen',sc.length)}${row('davon sicher (grün)',sc.length?Math.round(100*g/sc.length)+' %':'–')}${row('Ø Zeit bis erfasst',avg+' s')}${row('Korrekturen am Prüfschritt',ko.length)}</div>`
+    +list('Warum nicht grün (Nachname / Vorname)',cnt(sc,r=>[r.warum&&r.warum.nn,r.warum&&r.warum.vn]))+list('Korrekturen',cnt(ko,r=>r.art))+list('Kartentypen',cnt(sc,r=>r.typ))+list('Kameras',cnt(sc,r=>(r.kameraArt||'')+' '+r.kamera));
+  $('diagtxt').hidden=true}
+$('verbtn').onclick=()=>{HUD.back=SECS.find(id=>!$(id).hidden)||'s0';renderDiag();show('s7')};
+$('diagback').onclick=()=>show(HUD.back||'s0');
+$('diagclear').onclick=()=>{try{localStorage.removeItem(DIAGK)}catch(e){}renderDiag()};
+$('diagcopy').onclick=async()=>{const t=JSON.stringify({kompassDiagnose:VER,daten:diagLoad()});try{await navigator.clipboard.writeText(t);$('diagcopy').textContent='Kopiert ✓';setTimeout(()=>$('diagcopy').textContent='Diagnose kopieren',2000)}catch(e){const ta=$('diagtxt');ta.hidden=false;ta.value=t;ta.select()}};
 const anon=t=>t.replace(/[A-ZÄÖÜ]/g,'A').replace(/[a-zäöüß]/g,'a').replace(/\d/g,'9');
 function liveStatus(ta,an){
   const v=$('vid'),avg=times.length?times.slice(-5).reduce((a,b)=>a+b,0)/Math.min(5,times.length):0;
@@ -1360,6 +1453,7 @@ function accept(o,quiet){
   const nmo=[o.vorname,o.nachname].filter(Boolean).join(' ');$('ctext').textContent=(o.verified?'✓ ':'! ')+(nmo?nmo+' · ':'')+o.typ+(o.verified?' sicher erfasst':o.nameUnread?' erfasst – Name bitte eintippen':' erfasst – bitte prüfen');
   cool=performance.now()+1800;try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
   try{hudRows(HUD.q?{quad:1,cmiss:HUD.cm}:null,o,votes[o.bk])}catch(e){}
+  try{diagScan(o,votes[o.bk])}catch(e){}
   if(window.__t){window.__t.last=window.__t.votes();const V=votes[o.bk];if(V)window.__why=JSON.stringify(['nachname','vorname'].map(k=>{const v=o[k],d=nameDec(V,k);return [k,v,d&&d.value,d&&d.exact&&d.exact.t,d&&d.lexFix,d&&d.conflict,nameSure(V,k,v),DOCS.plausible(v||'x')]}).concat([[!!V.fixL,!!V.noSv,!!V.schwach,!!V.generic,!!V.mrz]]))}
   resetVotes();tScan=performance.now();renderDocList();
 }
@@ -1374,7 +1468,7 @@ async function deep(){
     for(let i=0;i<12;i++){await sleep(110);const view=grabView();if(!view)continue;const an=analyze(view.cv,view.ctr),rect=!!an.quad;if(!rect&&buf.some(b=>b.rect))continue;
       let src;if(rect){const w0=warpCard(view.cv,an);if(ori.base<0)ori.base=textDir(w0)==='v'?90:0;src=rotC(w0,ori.base+(ori.flip?180:0))}else src=scaleTo(cropOf(view.cv,view.g,2000),1400);const q=an.quad,L=(a,b)=>q?Math.hypot(q[b][0]-q[a][0],q[b][1]-q[a][1]):0;keep(src,an.sharp,rect,rect?0:skew(src),(q?Math.max(L(0,1),L(3,2),L(0,3),L(1,2)):view.g.w*.85)/((grabView.k)||1));$('dbar').style.width=Math.round(1+i)+'%'}}
   const list=[...buf].sort((a,b)=>b.s-a.s).slice(0,5);let found=bestResult(),n0=scans.length;
-  const V3=[['nrm','lum','lum'],['lum','nrm','nrm'],['grnS','shp','bin'],['shp','grn','shp']];
+  const V3=list.length&&darkCard(list[0].c)?[['pol','pol','lum'],['nrm','pol','nrm'],['shp','lum','bin'],['pol','shp','shp']]:[['nrm','lum','lum'],['lum','nrm','nrm'],['grnS','shp','bin'],['shp','grn','shp']];
   try{
     // erst alle Aufnahmen in der besten Variante (bestätigt sich über mehrere Bilder am schnellsten), dann weitere Varianten
     const t0=performance.now(),tot=list.length*V3.length;let done=0;
@@ -1386,8 +1480,8 @@ async function deep(){
         $('ctext').textContent=`Werte ${list.length} Aufnahmen gründlich aus … ${Math.round(100*done/tot)} %`+(queuedKind?' · '+QTXT[queuedKind].split(' –')[0]:'');$('dbar').style.width=Math.round(15+85*done/tot)+'%';
         const st=s<2&&wD&&focus&&f.rect?focusStack(f.c):null,fbk=focus&&focus.bk;
         const [ta,tb,tc,td]=await Promise.all([
-          ma==='grnS'?stripsText(wA,enhance(f.c,'grn','',f.ang,f.rect)):wA.recognize(enhance(f.c,ma,'',f.ang,f.rect)).then(r=>r.data.text),
-          wB.recognize(enhance(f.c,mb,'',f.ang,f.rect)).then(r=>r.data.text),
+          ma==='grnS'?stripsText(wA,enhance(f.c,'grn','',f.ang,f.rect)):recP(wA,enhance(f.c,ma,'',f.ang,f.rect),ma==='pol'?'4':'').then(r=>r.data.text),
+          recP(wB,enhance(f.c,mb,'',f.ang,f.rect),mb==='pol'?'4':'').then(r=>r.data.text),
           wC.recognize(enhance(f.c,mc,'bottom',f.ang,f.rect)).then(r=>r.data.text),
           st?wD.recognize(st.c).then(r=>stackRead(r.data,st.parts)).catch(()=>null):null]);
         digest(ta,tb,tc);if(td&&fbk)focusVote(td,'D',fbk);found=bestResult();
@@ -1460,7 +1554,11 @@ $('again').onclick=()=>{collect();sameNext=false;startCam()};
 // ---------- Personen zusammenführen und Namen über ALLE Karten entscheiden ----------
 const nk=s=>(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-zß]/g,'');
 const simN=(a,b)=>{const x=DOCS.shape(a||''),y=DOCS.shape(b||'');if(!x||!y)return false;return x===y||x.startsWith(y)||y.startsWith(x)||DOCS.lev(x,y)<=Math.max(1,Math.min(x.length,y.length)*.25|0)};
-const sameDoc=(a,b)=>(!!a.sv&&a.sv===b.sv)||(!!a.grp&&a.grp===b.grp)||(!!a.geb&&a.geb===b.geb&&simN(a.nachname,b.nachname))||((!a.geb||!b.geb)&&simN(a.nachname,b.nachname)&&simN(a.vorname,b.vorname));
+// gleiche Person: gleiche SV-Nr., gleiche Serie, gleiches Geburtsdatum + ähnlicher Name – oder gleiches Geburtsdatum und SV-Nr. mit nur einer falsch gelesenen Ziffer
+const svDig=o=>((o.sv||o.svRaw||(/^\d{10}$/.test((o.nummer||'').replace(/\s/g,''))?o.nummer:''))||'').replace(/\D/g,'');
+const svNear=(a,b)=>{const x=svDig(a),y=svDig(b);if(x.length!==10||y.length!==10)return false;let d=0;for(let i=0;i<10;i++)if(x[i]!==y[i])d++;return d<=1};
+const goodNm=o=>!!o.nachname&&DOCS.plausible(o.nachname)&&(!o.vorname||DOCS.plausible(o.vorname));
+const sameDoc=(a,b)=>(!!a.sv&&a.sv===b.sv)||(!!a.geb&&a.geb===b.geb&&svNear(a,b)&&(!goodNm(a)||!goodNm(b)||simN(a.nachname,b.nachname)))||(!!a.grp&&a.grp===b.grp)||(!!a.geb&&a.geb===b.geb&&simN(a.nachname,b.nachname))||((!a.geb||!b.geb)&&simN(a.nachname,b.nachname)&&simN(a.vorname,b.vorname));
 function samePerson(p,o){return (p.docs||[]).some(d=>sameDoc(d,o))||(!!o.sv&&p.f.sv===o.sv)}
 // Beziehung zur Patientin / zum Patienten; Erziehungsberechtigung wird bei Minderjährigen immer extra abgefragt
 const REL=['Mutter','Vater','Oma','Opa','Tante','Onkel','Geschwister','Partner:in','andere Person'];
@@ -1485,7 +1583,8 @@ function personNames(p){
     const strongDis=dis.filter(o=>o.verified||!(o.reads&&o.reads[k]&&o.reads[k].some(r=>DOCS.fold(r.t)===fv)));
     const sure=!amb&&!d.lexFix&&(agree.some(o=>o.verified&&o[k]===v)||agree.filter(hiR).length>=2)&&agree.length>2*strongDis.length;
     // andere Lesungen nur anbieten, wenn sie echte Namen sein können und mehrfach gelesen wurden (kein Lese-Müll)
-    const alts=[...new Set([...dis.map(o=>o[k]),...d.clusters.slice(1).filter(c=>c.vs.reduce((s,v)=>s+v.n,0)>=2).map(c=>c.vs[0].t)])].filter(a=>real(a)&&DOCS.fold(a)!==fv).slice(0,2);
+    const oth=p.docs.map(o=>o[k==='nachname'?'vorname':'nachname']).filter(Boolean).map(x=>DOCS.shape(x));
+    const alts=[...new Set([...dis.map(o=>o[k]),...d.clusters.slice(1).filter(c=>c.vs.reduce((s,v)=>s+v.n,0)>=2).map(c=>c.vs[0].t)])].filter(a=>real(a)&&DOCS.fold(a)!==fv&&!oth.some(x=>DOCS.lev(DOCS.shape(a),x)<=1)&&DOCS.lev(DOCS.shape(a),DOCS.shape(v))<=Math.max(2,v.length*.34)).slice(0,2); // nur echte Verwechslungen desselben Felds
     p.f[k]=v;p.nm[k]={sure,n:agree.length,alts,dis:dis.map(o=>o.typ)};
   }
   for(const [k,o] of [['nachname','vorname'],['vorname','nachname']])if(p.nm[k]&&p.f[o])p.nm[k].alts=p.nm[k].alts.filter(a=>DOCS.fold(a)!==DOCS.fold(p.f[o]));
@@ -1544,6 +1643,7 @@ function ageTxt(g){const m=(g||'').match(/^(\d\d)\.(\d\d)\.(\d{4})$/);if(!m)retu
 const expired=d=>{const m=(d||'').match(/^(\d\d)\.(\d\d)\.(\d{4})$/);return m&&new Date(+m[3],m[2]-1,+m[1])<new Date()};
 const MRZT=f=>f==='k'?'aus Ausweiszeile – abgekürzt, bitte ergänzen':f==='m'?'aus Ausweiszeile – Akzente und Bindestriche prüfen':'';
 function renderCheck(){
+  for(const p of people)if(!p.o0)p.o0={vorname:p.f.vorname||'',nachname:p.f.nachname||'',sure:{nachname:!!(p.nm&&p.nm.nachname&&p.nm.nachname.sure),vorname:!!(p.nm&&p.nm.vorname&&p.nm.vorname.sure)}};
   const pat=people.find(p=>p.role==='Patient:in');
   const html=people.map((p,pi)=>{
     const foreign=p.f.nation&&!/^(AUT|DEU|D|CHE|LIE|DEUTSCH|ÖSTERREICH)/i.test(p.f.nation);
@@ -1589,7 +1689,7 @@ function renderCheck(){
   show('s3');
 }
 function collect(){for(const i of document.querySelectorAll('#people input[data-k]')){const p=people[+i.dataset.p];if(p)p.f[i.dataset.k]=i.value.trim()}}
-$('next').onclick=()=>{collect();const pat=people.find(p=>p.role==='Patient:in')||people[0];
+$('next').onclick=()=>{collect();try{diagCorrections()}catch(e){}const pat=people.find(p=>p.role==='Patient:in')||people[0];
   const nm=p=>p?[p.f.vorname,p.f.nachname].filter(Boolean).join(' ')||'weitere Person':'';
   const age=pat?pat.age:999,kid=age<14,teen=age>=14&&age<18,others=people.filter(p=>p!==pat);
   const relOf=p=>[p.rel,p.guard===true?'obsorgeberechtigt':''].filter(Boolean).join(', ');
