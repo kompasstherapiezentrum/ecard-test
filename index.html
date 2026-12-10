@@ -34,6 +34,20 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 .cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .guide{position:absolute;left:8%;width:84%;aspect-ratio:85.6/54;top:50%;transform:translateY(-50%);border:4px solid #FFFFFF;border-radius:18px;box-shadow:0 0 0 2000px rgba(0,0,0,.45);transition:border-color .2s}
 .guide.part{border-color:#FFC400}.guide.ok{border-color:#6BBE12;border-width:8px}
+.hud{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hudlog{font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#1E2430;color:#E9ECF1;border-radius:12px;padding:9px 12px 10px;margin:8px 0 0;min-height:60px}
+.hudlog .hh{color:#B8BDC6;font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:3px;display:flex;justify-content:space-between;gap:8px}
+.hudlog .r{display:grid;grid-template-columns:1.2em 8.2em minmax(0,1fr);gap:0 .4em;white-space:nowrap;align-items:start}
+.hudlog .k{color:#B8BDC6;overflow:hidden;text-overflow:ellipsis}.hudlog .v{white-space:normal;overflow-wrap:anywhere}
+.hudlog .ok{color:#6BBE12;font-weight:700}.hudlog .wa{color:#FFC400;font-weight:700}.hudlog .no{color:#E0283C;font-weight:700}.hudlog .run{color:#FFFFFF}
+.hudlog .cur::after{content:'▍';animation:hblink 1s steps(1) infinite;margin-left:2px}
+@keyframes hblink{50%{opacity:0}}
+.warnbox{background:#FFC400;color:#FFFFFF;font-weight:700;border-radius:12px;padding:10px 14px;margin:10px 0;text-shadow:0 1px 2px rgba(60,35,0,.9),0 0 3px rgba(60,35,0,.7)}
+.sigblk{margin:14px 0 4px}.sigh{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}.sigh span{color:var(--mut)}
+.opt{color:var(--mut);font-weight:400}
+.dbg{display:none!important}html.debug .dbg{display:revert!important}
+.top .ver{color:var(--mut);font-size:12px}
+.ctl .btn.busy{opacity:.75}
 .ctext{position:absolute;left:0;right:0;top:12px;text-align:center;color:#FFFFFF;font-weight:700;font-size:18px;text-shadow:0 1px 3px rgba(0,0,0,.9);padding:0 12px}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:6px 12px;font-size:15px;font-weight:600;background:var(--bg);color:var(--mut);white-space:nowrap}
@@ -51,7 +65,7 @@ details{margin-top:16px;font-size:14px;color:var(--mut)}
 details pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:10px;border-radius:8px;font-size:13px;max-height:220px;overflow:auto}
 .chk{display:flex;gap:12px;align-items:center;font-size:17px;padding:10px 0;min-height:48px}
 .chk input{width:26px;height:26px;accent-color:#1E2430;flex:none}
-canvas.sig{width:100%;height:200px;border:2px dashed #9AA1AE;border-radius:14px;touch-action:none;display:block;background:#FFFFFF}
+canvas.sig{width:100%;height:190px;border:2px dashed #9AA1AE;border-radius:14px;touch-action:none;display:block;background:#FFFFFF}
 .sigrow{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--mut);margin-top:4px}
 .sigrow button{background:none;border:0;font:600 15px Plex,Arial,sans-serif;color:var(--ink);text-decoration:underline;min-height:44px;cursor:pointer}
 .done{text-align:center;padding:30px 10px}
@@ -90,13 +104,11 @@ button.btn[disabled]{opacity:.5}
 [hidden]{display:none!important}
 </style></head><body>
 <div class="wrap">
-<div class="top"><span><b>Test</b> · Ausweise erkennen · <b>Version 9.3</b></span><span>Alles bleibt auf diesem Gerät – nichts wird gespeichert oder verschickt.</span></div>
+<div class="top"><span><b>Kompass</b> · Anmeldung</span><span class="ver">Version 10</span></div>
 
 <section class="card" id="s0">
-<div class="cap">Vorbereitung</div>
-<h1>Ausweis-Erkennung testen</h1>
-<p class="sub">Erkennt e-card (eine Seite genügt), Reisepass, Personalausweis und Aufenthaltstitel aus jedem Land, Führerscheine aus der EU, europäische Krankenversicherungskarten, edu.card, Studierenden-, Mitarbeiter-, Pensionisten-, Senioren- und Mitgliedsausweise, Bankkarten (IBAN) und weitere Ausweise. Karte einfach ins Bild halten – Abstand, Winkel und Richtung sind egal. Neue Karten werden automatisch erkannt.</p>
-<p class="note">Beim ersten Öffnen werden die Erkennungsdaten geladen (ca. 9 MB), danach geht es sofort.</p>
+<div class="cap">Anmeldung</div>
+<h1>Ausweise scannen</h1>
 <div class="prog"><i id="lbar"></i></div>
 <div class="note" id="ltxt">Lade Erkennung …</div>
 <div class="btns"><button class="btn b2" id="start" disabled>Kamera starten</button></div>
@@ -104,9 +116,9 @@ button.btn[disabled]{opacity:.5}
 
 <section class="card" id="s1" hidden>
 <div class="cap" id="s1cap">1 · Ausweise scannen</div>
-<div class="cam"><video id="vid" playsinline muted autoplay></video><div class="guide" id="guide"></div><div class="ctext" id="ctext">Ausweis oder e-card in den Rahmen halten</div></div>
+<div class="cam"><video id="vid" playsinline muted autoplay></video><div class="guide" id="guide"></div><canvas class="hud" id="hud" aria-hidden="true"></canvas><div class="ctext" id="ctext">Ausweis oder e-card in den Rahmen halten</div></div>
 <div class="camrow"><label class="camsel" hidden><span>Kamera</span><select id="camSel" aria-label="Kamera wählen"></select></label><button class="btn b1 torch" id="torch" hidden>Licht an</button></div>
-<div class="chips"><span class="chip" id="kSv">SV-Nr. / Ausweis-Nr.</span><span class="chip" id="kName">Name</span><span class="chip" id="kGeb">Geburtsdatum</span></div>
+<div class="chips dbg"><span class="chip" id="kSv">SV-Nr. / Ausweis-Nr.</span><span class="chip" id="kName">Name</span><span class="chip" id="kGeb">Geburtsdatum</span></div>
 <div class="doclist" id="doclist"></div>
 <div class="ctl">
 <button class="btn cg" id="bDone">Scan fertig</button>
@@ -115,9 +127,9 @@ button.btn[disabled]{opacity:.5}
 <button class="btn cr" id="bRedo">Scan wiederholen</button>
 </div>
 <div class="prog" id="dprog" hidden><i id="dbar"></i></div>
-<div class="tip" id="tip" hidden>Tipp: Karte flach hinlegen und das iPad ruhig darüber halten, bis die Schrift scharf ist. Spiegelung vermeiden. Klappt es nicht: einfach eine Taste drücken – dann werte ich die besten Aufnahmen gründlich aus.</div>
-<div class="diag" id="diag">Kamera startet …</div>
-<pre class="live" id="live"></pre>
+<div class="tip" id="tip" hidden>Karte flach hinlegen, ruhig halten, Spiegelung vermeiden – oder eine Taste drücken, dann werden die besten Aufnahmen gründlich ausgewertet.</div>
+<div class="diag dbg" id="diag">Kamera startet …</div>
+<div class="hudlog" id="hudlog" aria-live="off"></div><pre class="live" id="live" hidden></pre>
 <div class="row2" style="margin-top:12px"><label class="btn b1" for="photo" id="photobtn" hidden>Foto aufnehmen</label><button class="btn b1" id="manual">Selbst eintippen</button></div>
 <input id="photo" type="file" accept="image/*" capture="environment">
 <p class="note" id="camerr" hidden></p>
@@ -136,20 +148,21 @@ button.btn[disabled]{opacity:.5}
 <h1>Stimmt das?</h1>
 <p class="stat" id="stat"></p>
 <div id="people"></div>
+<p class="warnbox" id="kidwarn" hidden></p>
 <p class="err" id="chkerr" hidden></p>
 <div class="btns"><button class="btn b2" id="next">Weiter</button><button class="btn b1" id="again">Weitere Karte scannen</button></div>
-<details><summary>Fehlersuche: Aufbau ohne echte Daten (darf geteilt werden)</summary><pre id="anon"></pre></details>
-<details><summary>Fehlersuche: erkannter Text – enthält echte Daten, nicht teilen</summary><pre id="raw"></pre></details>
+<details class="dbg"><summary>Fehlersuche: Aufbau ohne echte Daten</summary><pre id="anon"></pre></details>
+<details class="dbg"><summary>Fehlersuche: erkannter Text</summary><pre id="raw"></pre></details>
 </section>
 
 <section class="card" id="s4" hidden>
 <div class="cap">3 · Unterschrift</div>
 <h1>Unterschreiben</h1>
 <p class="sub" id="signer"></p>
+<p class="warnbox" id="sigwarn" hidden></p>
 <label class="chk"><input type="checkbox" id="c1"> Behandlungsvertrag gelesen</label>
 <label class="chk"><input type="checkbox" id="c2"> Datenschutz-Information gelesen</label>
-<canvas class="sig" id="sig" aria-label="Unterschriftsfeld"></canvas>
-<div class="sigrow"><span>mit dem Finger unterschreiben</span><button id="clr">Löschen</button></div>
+<div id="sigs"></div>
 <div class="btns"><button class="btn b2" id="fin">Fertig – iPad zurückgeben</button></div>
 <p class="note" id="sigmsg"></p>
 </section>
@@ -158,9 +171,9 @@ button.btn[disabled]{opacity:.5}
 <div class="big" aria-hidden="true">✓</div>
 <h1>Danke!</h1>
 <p class="sub" id="tot"></p>
-<div class="btns"><button class="btn b1" id="restart">Neuer Test</button></div>
+<div class="btns"><button class="btn b1" id="restart">Neue Anmeldung</button></div>
 </section>
-<p class="note" style="text-align:center">Verwendet Tesseract.js und tessdata_fast Latin (Apache-2.0), MRZ-Modell von Doubango Telecom (BSD-3-Clause), IBM Plex Sans (OFL-1.1).</p>
+
 </div>
 
 <script src="tesseract.min.js"></script>
@@ -334,9 +347,13 @@ const DOCS = (() => {
     const b6 = out.geb ? out.geb.slice(0, 2) + out.geb.slice(3, 5) + out.geb.slice(8, 10) : '';
     const cands = svCands(lines), best = cands.find(c => svCheck(c) && (!b6 || c.slice(4) === b6)) || cands.find(svCheck) || '';
     if (best) { out.sv = best.slice(0, 4) + ' ' + best.slice(4); out.svOk = true; }
+    else if (cands.length) out.svRaw = cands[0].slice(0, 4) + ' ' + cands[0].slice(4); // 10 Ziffern gelesen, Prüfziffer passt nicht (Lesefehler oder Musterkarte)
+    // e-card-Merkmale: Logo-Schriftzug, Kartenfolgenummer, Serviceline, Gesundheitsnummer 1450 – reicht eines, ist es eine e-card
+    const EM = [[/\be-?car[cd]?[dl]?\b/i, 'Schriftzug e-card'], [/kartenfolge/i, 'Kartenfolgenummer'], [/service\s?line|050\s?124/i, 'Serviceline'], [/weh\s?tut|(?<!\d)1450(?!\d)/i, 'Gesundheitsnummer 1450']].filter(([r]) => r.test(raw));
+    out.ecMark = EM.length; out.ecWhy = EM.map(x => x[1]);
     const numbered = ['3', '4', '5', '6'].filter(n => lines.some(l => new RegExp('(^|\\s)' + n + '\\s*[.)]?\\s*\\p{L}', 'u').test(l))).length >= 3;
     const back = EHIC.test(raw) || (numbered && ds.length >= 1 && !/F(Ü|U)HRERSCHEIN|DRIVING|PERMIS/i.test(raw));
-    const front = /e-?card|kartenfolge/i.test(raw) || (!back && out.svOk);
+    const front = out.ecMark >= 1 || (!back && out.svOk);
     if (!back && !front) return null;
     if (back) {
       out.typ = out.svOk ? 'e-card / EKVK Rückseite' : 'EKVK (Ausland)';
@@ -378,7 +395,8 @@ const DOCS = (() => {
       const tidy = l => clean(l.split(/\s{2,}/)[0]).split(/\s+/).map(w => w.replace(/^[^\p{L}]+|[^\p{L}.]+$/gu, ''))
         .filter(w => /^[\p{L}][\p{L}'’\-]*\.?$/u.test(w) && w.replace(/[^\p{L}]/gu, '').length >= 2 && /^[\p{Lu}Il]/u.test(w)).join(' ');
       const idx = lines.findIndex(l => /\d{4}\s?\d{6}/.test(fixDigits(l)));
-      const nl = lines.map(tidy).map((l, i) => ({ l, i })).filter(x => nameLoose(x.l) && !LABEL.test(x.l) && !/kartenfolge|serviceline|wenn|weh tut|card/i.test(x.l));
+      const onlyTit = l => l.split(/\s+/).every(w => PRETIT.test(w) || POSTTIT.test(w)); // eigene Zeile nur mit akad. Grad (z. B. „Mag.“ über dem Vornamen)
+      const nl = lines.map(tidy).map((l, i) => ({ l, i })).filter(x => nameLoose(x.l) && !LABEL.test(x.l) && !onlyTit(x.l) && !/kartenfolge|serviceline|wenn|weh tut|card/i.test(x.l));
       // Namen stehen zwischen SV-Nummer und Service-Zeile (050124 … / Wenn's weh tut 1450)
       let end = lines.findIndex((l, i) => i > idx && /050124|1450|serv|wenn|weh\s?tut|\d{3}\s?\d{2}\s?\d{2}/i.test(l)); if (end < 0) end = lines.length;
       const after = nl.filter(x => (idx < 0 || x.i > idx) && x.i < end), pool = after.length ? after : nl.filter(x => x.i < end);
@@ -658,7 +676,7 @@ const DOCS = (() => {
   function parse(raw) {
     const txt = raw.replace(/\r/g, ''), lines = txt.split('\n').map(s => s.trim()).filter(Boolean);
     const m = parseMRZ(txt); if (m) return fuseVIZ(m, txt);
-    const ec = parseCard(txt, lines); if (ec && (ec.svOk || ec.typ !== 'e-card Vorderseite')) return finish(ec);
+    const ec = parseCard(txt, lines); if (ec && (ec.svOk || ec.typ !== 'e-card Vorderseite' || ec.ecMark >= 1)) return finish(ec);
     const bk0 = parseBank(txt, lines); if (bk0 && (bk0.ibanOk || bk0.karte)) return finish(bk0);
     const dl = parseLicence(txt, lines); if (dl) return finish(dl);
     const lb = parseLabeled(txt, lines); if (lb) return finish(lb);
@@ -715,8 +733,11 @@ const DOCS = (() => {
       // Sonderzeichen werden oft weggelassen, kaum erfunden: Variante mit Akzent gewinnt, wenn sie mehrfach gelesen wurde
       const tot = Object.entries(act[k]).filter(([c]) => base1(c) === bs[0]);
       const sum = tot.reduce((s, x) => s + x[1], 0), dia = tot.filter(([c]) => c.toLowerCase() !== base1(c) && c.toLowerCase() !== 'ß' || c === 'ß').sort((x, y) => y[1] - x[1])[0];
-      let ch = (tot.sort((x, y) => y[1] - x[1])[0] || [bs[0]])[0];
-      if (dia && dia[1] >= Math.max(1, .25 * sum)) ch = dia[0];
+      // Grundzeichen (ohne Akzent) als Ausgangspunkt; Akzent nur nach der Regel unten
+      const plain = tot.filter(([c]) => c.toLowerCase() === base1(c) || c.toLowerCase() === bs[0]).sort((x, y) => y[1] - x[1])[0];
+      let ch = (plain || tot.sort((x, y) => y[1] - x[1])[0] || [bs[0]])[0];
+      // Ausnahme „ı“ (i ohne Punkt): ein nicht erkannter i-Punkt ist ein Lesefehler, kein Sonderzeichen → nur bei klarer Mehrheit
+      if (dia && (dia[0].toLowerCase() === 'ı' ? dia[1] >= .7 * sum : dia[1] >= Math.max(1, .25 * sum))) ch = dia[0];
       out += ch;
     }
     return out;
@@ -771,11 +792,12 @@ const DOCS = (() => {
   return { noName: t => NONAME.test(t || ''), lexAlt, normName, accentRisk, parseGeneric, fold, shape, lev, rover, decideName, lexScore, cap, parse, parseMRZ, fuseVIZ, svCheck, chk, setNames, isGiven, nk, maskPan, plausible };
 })();
 const $=id=>document.getElementById(id);
+const DBG=location.search.includes('debug');if(DBG)document.documentElement.classList.add('debug');
 const base=new URL('.',location.href).href;
 const SECS=['s0','s1','s3','s4','s5','s6'];
 const show=id=>{for(const s of SECS)$(s).hidden=s!==id;window.scrollTo(0,0)};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let wA=null,wB=null,wC=null,stream=null,scanning=false,busy=false,tFlow=0,tScan=0,frames=0,votes={},raws=[],scans=[],people=[],grace=0,times=[],cool=0,loopId=0,buf=[],shh=[],skipN=0,deepOn=false,relax=false,dupSeen=false,lastQuad=false,frameDup=false,sameNext=false,grpN=0,mrzSeen=false;
+let wA=null,wB=null,wC=null,wD=null,dBusy=false,vgen=0,dTimes=[],stream=null,scanning=false,busy=false,tFlow=0,tScan=0,frames=0,votes={},raws=[],scans=[],people=[],grace=0,times=[],cool=0,loopId=0,buf=[],shh=[],skipN=0,deepOn=false,relax=false,dupSeen=false,lastQuad=false,frameDup=false,sameNext=false,grpN=0,mrzSeen=false;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const setL=(p,t)=>{$('lbar').style.width=Math.round(p*100)+'%';if(t)$('ltxt').textContent=t};
 const WL='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
@@ -791,14 +813,16 @@ const WL='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
     await wB.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});
     await wC.setParameters({tessedit_pageseg_mode:'6'});
     setL(1,'Erkennung bereit.');$('start').disabled=false;
+    // viertes Lesemodell D (genaues Latein, ~12 MB) lädt im Hintergrund – der Scanner startet sofort, Namen werden dann zusätzlich gegengelesen
+    Tesseract.createWorker('latb',1,opt(()=>{})).then(async w=>{await w.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});wD=w}).catch(e=>console.warn('Lesemodell D',e));
   }catch(e){setL(0,'Erkennung konnte nicht geladen werden: '+e)}
 })();
 $('start').onclick=()=>{tFlow=performance.now();startCam()};
-if(location.search.includes('debug'))window.__t={votes:()=>JSON.stringify(Object.fromEntries(Object.entries(votes).map(([k,v])=>[k,{n:v.n,lv:v.latViz,ar:v.accRisk,viz:v.viz,val:v.valid,f:v.f,x:Object.fromEntries(Object.entries(v.x||{}).map(([q,X])=>[q,Object.fromEntries(Object.entries(X).map(([w,e])=>[w,[e.n,e.b,e.fr.size,e.hr?e.hr.size:-1,e.fp,e.fc]]))]))}]))),cropFrame:()=>cropFrame(),grab:()=>grabView(),textDir:c=>textDir(c),rotC:(c,d)=>rotC(c,d),people:()=>{buildPeople();return JSON.stringify(people.map(p=>({f:p.f,nm:p.nm,src:p.src})))},addScan:o=>{scans.push(o)},setScans:a=>{scans=a;people=[]},enhance:(c,m,pt,a,r)=>enhance(c,m,pt,a,r),skew:c=>skew(c),analyze:c=>analyze(c),warp:(c,a)=>warpCard(c,a),ocr:async(c,w)=>(await (w==='B'?wB:w==='C'?wC:wA).recognize(c)).data.text,strips:c=>stripsText(wB,c),parse:t=>DOCS.parse(t),stop:()=>{scanning=false;loopId++}};
+if(location.search.includes('debug'))window.__t={votes:()=>JSON.stringify(Object.fromEntries(Object.entries(votes).map(([k,v])=>[k,{n:v.n,lv:v.latViz,ar:v.accRisk,viz:v.viz,val:v.valid,f:v.f,x:Object.fromEntries(Object.entries(v.x||{}).map(([q,X])=>[q,Object.fromEntries(Object.entries(X).map(([w,e])=>[w,[e.n,e.b,e.fr.size,e.hr?e.hr.size:-1,e.fp,e.fc,e.d||0]]))]))}]))),cropFrame:()=>cropFrame(),grab:()=>grabView(),textDir:c=>textDir(c),rotC:(c,d)=>rotC(c,d),people:()=>{buildPeople();return JSON.stringify(people.map(p=>({f:p.f,nm:p.nm,src:p.src})))},addScan:o=>{scans.push(o)},setScans:a=>{scans=a;people=[]},enhance:(c,m,pt,a,r)=>enhance(c,m,pt,a,r),skew:c=>skew(c),analyze:c=>analyze(c),warp:(c,a)=>warpCard(c,a),ocr:async(c,w)=>(await (w==='B'?wB:w==='C'?wC:w==='D'?wD:wA).recognize(c)).data.text,dReady:()=>!!wD,dTimes:()=>dTimes.slice(),strips:c=>stripsText(wB,c),parse:t=>DOCS.parse(t),stop:()=>{scanning=false;loopId++}};
 
-function resetVotes(){mrzSeen=false;focus=null;rectMiss=0;votes={};grace=0;times=[];frames=0;buf=[];shh=[];skipN=0;relax=false;dupSeen=false;frameDup=false;for(const k of ['kSv','kName','kGeb'])$(k).classList.remove('on')}
+function resetVotes(){vgen++;mrzSeen=false;focus=null;rectMiss=0;votes={};grace=0;times=[];frames=0;buf=[];shh=[];skipN=0;relax=false;dupSeen=false;frameDup=false;for(const k of ['kSv','kName','kGeb'])$(k).classList.remove('on')}
 async function startCam(){
-  resetVotes();$('guide').className='guide';$('tip').hidden=true;$('camerr').hidden=true;$('live').textContent='';$('diag').textContent='Kamera startet …';
+  resetVotes();$('guide').className='guide';$('tip').hidden=true;$('camerr').hidden=true;$('live').textContent='';$('diag').textContent='Kamera startet …';hudStart();HUD.hold=0;hudRows(null);
   $('ctext').textContent=scans.length?'Nächste Karte oder Seite in den Rahmen halten':'Ausweis oder e-card in den Rahmen halten';
   ctlOn(true);$('dprog').hidden=true;
   renderDocList();show('s1');
@@ -814,7 +838,7 @@ async function startCam(){
     scanning=true;tScan=performance.now();loop(++loopId);
   }catch(e){$('camerr').hidden=false;$('camerr').textContent='Kamera nicht verfügbar ('+e.name+'). Bitte „Foto aufnehmen“ verwenden.';$('photobtn').hidden=false}
 }
-function stopCam(){scanning=false;loopId++;torchOn=false;if(stream){for(const t of stream.getTracks())t.stop();stream=null}}
+function stopCam(){hudStop();scanning=false;loopId++;torchOn=false;if(stream){for(const t of stream.getTracks())t.stop();stream=null}}
 // Scharfstellen und Licht (nur wenn das Gerät es im Browser erlaubt)
 let torchOn=false;
 async function camSetup(){
@@ -836,7 +860,7 @@ $('camSel').onchange=async()=>{
 };
 const docHtml=()=>scans.map(d=>`<span class="doc${d.verified?'':' docw'}">${d.verified?'✓':'!'} <span>${esc(d.typ)} · ${esc([d.vorname,d.nachname].filter(Boolean).join(' ')||(d.iban?'IBAN':''))}</span></span>`).join('');
 function renderDocList(){$('doclist').innerHTML=docHtml()}
-const ctlOn=on=>{for(const b of ['bDone','bSame','bOther','bRedo'])$(b).disabled=!on};
+const ctlOn=on=>{for(const b of ['bDone','bSame','bOther','bRedo'])$(b).classList.toggle('busy',!on)};
 const mkC=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 function cropFrame(){
   const v=$('vid'),g=$('guide'),c=v.parentElement,vw=v.videoWidth,vh=v.videoHeight;if(!vw)return null;
@@ -878,7 +902,7 @@ let VIEW=null;
 function grabView(){
   const v=$('vid'),c=v.parentElement,g=$('guide'),vw=v.videoWidth,vh=v.videoHeight;if(!vw)return null;
   const cr=c.getBoundingClientRect(),gr=g.getBoundingClientRect(),sc=Math.max(cr.width/vw,cr.height/vh);
-  const sw=Math.min(vw,cr.width/sc),sh=Math.min(vh,cr.height/sc),sx=(vw-sw)/2,sy=(vh-sh)/2,k=Math.min(1,3000/sw),W=Math.round(sw*k),H=Math.round(sh*k);grabView.k=k;
+  const sw=Math.min(vw,cr.width/sc),sh=Math.min(vh,cr.height/sc),sx=(vw-sw)/2,sy=(vh-sh)/2,k=Math.min(1,4096/sw),W=Math.round(sw*k),H=Math.round(sh*k);grabView.k=k;
   if(!VIEW||VIEW.width!==W||VIEW.height!==H){VIEW=mkC(W,H);VIEW.getContext('2d',{willReadFrequently:true})}
   VIEW.getContext('2d').drawImage(v,sx,sy,sw,sh,0,0,W,H);
   const p=.06,gx=(gr.left-cr.left)/cr.width*W,gy=(gr.top-cr.top)/cr.height*H,gw=gr.width/cr.width*W,gh=gr.height/cr.height*H,x0=Math.max(0,gx-gw*p),y0=Math.max(0,gy-gh*p);
@@ -897,16 +921,19 @@ function textDir(src){
 // ---------- Karte finden (vier Kanten), Schärfe messen ----------
 function analyze(src,ctr){
   const W=400,H=Math.max(60,Math.round(W*src.height/src.width)),c=mkC(W,H),x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,0,0,W,H);
-  const d=x.getImageData(0,0,W,H).data,n=W*H,g=new Float32Array(n),b=new Float32Array(n);
-  for(let i=0,j=0;j<n;i+=4,j++)g[j]=d[i]*.3+d[i+1]*.59+d[i+2]*.11;
+  const d=x.getImageData(0,0,W,H).data,n=W*H,g=new Float32Array(n),b=new Float32Array(n),c1=new Float32Array(n),c2=new Float32Array(n),b1=new Float32Array(n),b2=new Float32Array(n);
+  // Helligkeit + zwei Farbkanäle: eine helle Karte auf hellem Tisch hat oft kaum Helligkeits-, aber deutlichen Farbunterschied
+  for(let i=0,j=0;j<n;i+=4,j++){g[j]=d[i]*.3+d[i+1]*.59+d[i+2]*.11;c1[j]=1.6*(d[i]-d[i+1]);c2[j]=1.6*((d[i]+d[i+1])/2-d[i+2])}
   let lap=0;const LP=new Float32Array(n);
   for(let y=1;y<H-1;y++)for(let q=1;q<W-1;q++){const k=y*W+q;
     b[k]=(g[k-W-1]+2*g[k-W]+g[k-W+1]+2*g[k-1]+4*g[k]+2*g[k+1]+g[k+W-1]+2*g[k+W]+g[k+W+1])/16;
+    b1[k]=(c1[k-W-1]+2*c1[k-W]+c1[k-W+1]+2*c1[k-1]+4*c1[k]+2*c1[k+1]+c1[k+W-1]+2*c1[k+W]+c1[k+W+1])/16;
+    b2[k]=(c2[k-W-1]+2*c2[k-W]+c2[k-W+1]+2*c2[k-1]+4*c2[k]+2*c2[k+1]+c2[k+W-1]+2*c2[k+W]+c2[k+W+1])/16;
     const v=4*g[k]-g[k-1]-g[k+1]-g[k-W]-g[k+W];LP[k]=v*v;lap+=v*v}
   const sharp=lap/n,gx=new Float32Array(n),gy=new Float32Array(n),mg=new Float32Array(n);let mx=1;
   for(let y=2;y<H-2;y++)for(let q=2;q<W-2;q++){const k=y*W+q;
-    const sx=b[k-W+1]+2*b[k+1]+b[k+W+1]-b[k-W-1]-2*b[k-1]-b[k+W-1],sy=b[k+W-1]+2*b[k+W]+b[k+W+1]-b[k-W-1]-2*b[k-W]-b[k-W+1];
-    gx[k]=sx;gy[k]=sy;const m=Math.hypot(sx,sy);mg[k]=m;if(m>mx)mx=m}
+    let sx=0,sy=0,m=-1;for(const B of [b,b1,b2]){const ax=B[k-W+1]+2*B[k+1]+B[k+W+1]-B[k-W-1]-2*B[k-1]-B[k+W-1],ay=B[k+W-1]+2*B[k+W]+B[k+W+1]-B[k-W-1]-2*B[k-W]-B[k-W+1],am=Math.hypot(ax,ay);if(am>m){m=am;sx=ax;sy=ay}}
+    gx[k]=sx;gy[k]=sy;mg[k]=m;if(m>mx)mx=m}
   const hist=new Uint32Array(256);for(let k=0;k<n;k++)hist[Math.min(255,mg[k]/mx*255|0)]++;
   let acc=0,t=255;for(;t>0;t--){acc+=hist[t];if(acc>n*.2)break}const thr=Math.max(mx*t/255,6);
   const D=Math.ceil(Math.hypot(W,H)),NR=2*D+1,A=new Float32Array(180*NR),CS=new Float32Array(180),SN=new Float32Array(180);
@@ -920,15 +947,17 @@ function analyze(src,ctr){
     if(ok)peaks.push({a,r:r-D,v})}
   const Hs=[],Vs=[];
   for(const p of peaks){let a=p.a,r=p.r;if(a>=55&&a<=125)Hs.push({a,r,v:p.v});else{if(a>90){a-=180;r=-r}if(a>=-35&&a<=35)Vs.push({a,r,v:p.v})}}
-  const dd=L=>{L.sort((u,w)=>w.v-u.v);const o=[];for(const l of L){if(o.some(m=>Math.abs(m.a-l.a)<6&&Math.abs(m.r-l.r)<8))continue;o.push(l);if(o.length>=12)break}return o};
+  const dd=L=>{L.sort((u,w)=>w.v-u.v);const o=[];for(const l of L){if(o.some(m=>Math.abs(m.a-l.a)<6&&Math.abs(m.r-l.r)<8))continue;o.push(l);if(o.length>=16)break}return o};
   const hs=dd(Hs),vs=dd(Vs),cs=a=>Math.cos(a*Math.PI/180),sn=a=>Math.sin(a*Math.PI/180);
   const X=(l1,l2)=>{const a=cs(l1.a),b2=sn(l1.a),c2=cs(l2.a),e=sn(l2.a),det=a*e-b2*c2;if(Math.abs(det)<1e-6)return null;return [(l1.r*e-b2*l2.r)/det,(a*l2.r-l1.r*c2)/det]};
-  const sup=(p,q)=>{const dx=q[0]-p[0],dy=q[1]-p[1],L=Math.hypot(dx,dy),nx=-dy/L,ny=dx/L,N=Math.max(8,L/2|0);let hit=0,tot=0,out=0;
-    for(let i=0;i<=N;i++){const f=.1+.8*i/N,x0=p[0]+dx*f,y0=p[1]+dy*f;if(x0<2||y0<2||x0>W-3||y0>H-3){out++;continue}tot++;
+  const sup=(p,q,f0=.1,f1=.9)=>{const dx=q[0]-p[0],dy=q[1]-p[1],L=Math.hypot(dx,dy),nx=-dy/L,ny=dx/L,N=Math.max(8,L*(f1-f0)/.8/2|0);let hit=0,tot=0,out=0;
+    for(let i=0;i<=N;i++){const f=f0+(f1-f0)*i/N,x0=p[0]+dx*f,y0=p[1]+dy*f;if(x0<2||y0<2||x0>W-3||y0>H-3){out++;continue}tot++;
       for(let o=-2;o<=2;o++){const xx=Math.round(x0+nx*o),yy=Math.round(y0+ny*o);if(xx<2||yy<2||xx>W-3||yy>H-3)continue;const k=yy*W+xx;
         if(mg[k]>=thr*.5&&Math.abs(gx[k]*nx+gy[k]*ny)>=.85*mg[k]){hit++;break}}}
     return out>(N+1)*.15?0:hit/Math.max(1,tot)};
   const len=(p,q)=>Math.hypot(q[0]-p[0],q[1]-p[1]);let best=null;
+  // Ruhe: dieselbe Karte wie im letzten Bild bevorzugen (verhindert Springen zwischen Kartenrand und inneren Kanten)
+  const LQ=typeof lastQuadFull!=='undefined'&&lastQuadFull&&performance.now()-lastQuadFull.t<900&&lastQuadFull.W===src.width?lastQuadFull.quad.map(p=>[p[0]*W/src.width,p[1]*W/src.width]):null;
   for(let i=0;i<hs.length;i++)for(let j=i+1;j<hs.length;j++){let T=hs[i],B=hs[j];if(T.r>B.r)[T,B]=[B,T];if(B.r-T.r<H*.12)continue;
     for(let k=0;k<vs.length;k++)for(let l=k+1;l<vs.length;l++){let Lf=vs[k],R=vs[l];if(Lf.r>R.r)[Lf,R]=[R,Lf];if(R.r-Lf.r<W*.15)continue;
       const tl=X(T,Lf),tr=X(T,R),br=X(B,R),bl=X(B,Lf);if(!tl||!tr||!br||!bl)continue;const P=[tl,tr,br,bl];
@@ -937,14 +966,16 @@ function analyze(src,ctr){
       const asp=(wt+wb)/(hl+hr);if(!((asp>1.25&&asp<1.95)||(asp>.5&&asp<.8)))continue;
       const gp=(m,s)=>Math.exp(-(((asp-m)/s)**2)),prior=Math.max(gp(1.586,.2),.9*gp(1.42,.12),.9*gp(.63,.08));
       let ar=0;for(let m=0;m<4;m++){const p=P[m],q=P[(m+1)%4];ar+=p[0]*q[1]-q[0]*p[1]}ar=Math.abs(ar)/2;if(ar<W*H*.035)continue;
-      const s=[sup(tl,tr),sup(tr,br),sup(br,bl),sup(bl,tl)];if(Math.min(...s)<.4)continue;const ms=(s[0]+s[1]+s[2]+s[3])/4;if(ms<.6)continue;
+      const s=[sup(tl,tr),sup(tr,br),sup(br,bl),sup(bl,tl)];if(analyze.dbg&&Math.min(...s)<.4)analyze.dbg.push(['rej',s.map(v=>+v.toFixed(2)),+asp.toFixed(2),P.map(p=>p.map(Math.round))]);if(Math.min(...s)<.4)continue;const ms=(s[0]+s[1]+s[2]+s[3])/4;if(ms<.6)continue;
       const qx=(tl[0]+tr[0]+br[0]+bl[0])/4/W,qy=(tl[1]+tr[1]+br[1]+bl[1])/4/H,dc=ctr?Math.min(1,Math.hypot(qx-ctr.x,qy-ctr.y)/.5):0;
-      const sc=ms*Math.sqrt(ar/(W*H))*(.3+.7*prior)*(1-.4*dc);if(!best||sc>best.sc)best={sc,P,asp,ms,af:ar/(W*H)}}}
+      const sc=ms*Math.sqrt(ar/(W*H))*(.3+.7*prior)*(1-.4*dc)*(LQ&&P.every((p,m)=>Math.hypot(p[0]-LQ[m][0],p[1]-LQ[m][1])<W*.04)?1.15:1);if(analyze.dbg)analyze.dbg.push([+sc.toFixed(3),s.map(v=>+v.toFixed(2)),+asp.toFixed(2),+(ar/(W*H)).toFixed(3),P.map(p=>p.map(Math.round))]);if(!best||sc>best.sc)best={sc,P,asp,ms,af:ar/(W*H)}}}
   // Schärfe der Karte selbst (nicht des Hintergrunds) – wichtig, wenn die Karte klein im Bild ist
   const regS=P=>{const xs=P.map(p=>p[0]),ys=P.map(p=>p[1]),x0=Math.max(1,Math.ceil(Math.min(...xs))+2),x1=Math.min(W-2,Math.floor(Math.max(...xs))-2),y0=Math.max(1,Math.ceil(Math.min(...ys))+2),y1=Math.min(H-2,Math.floor(Math.max(...ys))-2);let s=0,c=0;for(let y=y0;y<=y1;y++)for(let q=x0;q<=x1;q++){s+=LP[y*W+q];c++}return c?s/c:sharp};
   analyze.last={W,H,regS};
   if(!best)return {sharp,quad:null,af:0};
-  const k=src.width/W;return {sharp:regS(best.P),quad:best.P.map(p=>[p[0]*k,p[1]*k]),asp:best.asp,conf:best.ms,af:best.af};
+  // Ecken prüfen: fehlt rund um eine Ecke die Kante (abgebrochen, abgeschnitten, Finger drauf), wird sie aus den Seitenlinien ergänzt
+  const P=best.P,cm=P.map((p,i)=>Math.max(sup(p,P[(i+1)%4],0,.12),sup(p,P[(i+3)%4],0,.12))<.3);
+  const k=src.width/W;return {sharp:regS(best.P),quad:best.P.map(p=>[p[0]*k,p[1]*k]),asp:best.asp,conf:best.ms,af:best.af,cmiss:cm};
 }
 // Karte gerade und formatfüllend ausschneiden (Perspektive entzerren)
 function homog(S,Dd){const M=[],v=[];for(let i=0;i<4;i++){const [u,w]=Dd[i],[x,y]=S[i];M.push([u,w,1,0,0,0,-u*x,-w*x]);v.push(x);M.push([0,0,0,u,w,1,-u*y,-w*y]);v.push(y)}
@@ -963,7 +994,7 @@ function warpCard(src,a){
     if(x<0||y<0||x>=sw-1||y>=sh-1){o[i]=o[i+1]=o[i+2]=255;continue}
     const x0=x|0,y0=y|0,fx=x-x0,fy=y-y0,p=(y0*sw+x0)*4,q=p+sw*4;
     for(let c=0;c<3;c++)o[i+c]=(sd[p+c]*(1-fx)+sd[p+4+c]*fx)*(1-fy)+(sd[q+c]*(1-fx)+sd[q+4+c]*fx)*fy}
-  ox.putImageData(od,0,0);return out;
+  ox.putImageData(od,0,0);warpCard.geo={h,bx,by,W,H};return out;
 }
 const rot180=src=>{const c=mkC(src.width,src.height),x=c.getContext('2d');x.translate(c.width,c.height);x.rotate(Math.PI);x.drawImage(src,0,0);return c};
 // Schräglage schätzen (nur wenn die Karte nicht entzerrt werden konnte)
@@ -1022,13 +1053,15 @@ const idOf=o=>o.typ+'|'+(o.nummer||o.iban||o.karte||o.sv||'')+'|'+(o.geb||'')+'|
 const bucketOf=o=>o.generic?'Ausweis#gen':o.typ+'#'+(o.svOk&&o.sv?o.sv:o.mrz&&o.valid?o.nummer:o.iban||'');
 function vote(o,raw,src){
   const t=o.typ,bk=bucketOf(o),V=votes[bk]=votes[bk]||{typ:t,bk,n:0,f:{},d:{},fr:{},x:{},tc:{},raw:'',kand:new Set(),uns:0};V.n++;if(raw)V.raw=raw;V.tc[t]=(V.tc[t]||0)+1;
-  const w=o.valid?3:o.vizSur||o.vizGiv?2:1,ecNoSv=t.startsWith('e-card')&&!o.svOk;
+  const w=o.valid?3:o.vizSur||o.vizGiv?2:1,ecNoSv=t.startsWith('e-card')&&!o.svOk&&!(o.ecMark>=1);
   for(const k of KEYS){const v=o[k];if(!v||(k==='sv'&&!o.svOk))continue;const nm=k==='nachname'||k==='vorname';if(nm&&ecNoSv&&!relax)continue;
     const key=nm?nkey(v):v;V.f[k]=V.f[k]||{};V.f[k][key]=(V.f[k][key]||0)+w;V.fr[k]=V.fr[k]||{};(V.fr[k][key]=V.fr[k][key]||new Set()).add(frames);
-    if(nm){const X=V.x[k]=V.x[k]||{},e=X[v]=X[v]||{fr:new Set(),hr:new Set(),n:0,b:0,fp:0,fc:0,key};e.fr.add(frames);if(curRes>=HIRES)e.hr.add(frames);e.n++;e.fp++;if(src==='B'||(src==='M'&&o.vizLat))e.b++;V.ver=(V.ver||0)+1}
+    if(nm){const X=V.x[k]=V.x[k]||{},e=X[v]=X[v]||{fr:new Set(),hr:new Set(),n:0,b:0,d:0,fp:0,fc:0,key};e.fr.add(frames);if(curRes>=HIRES)e.hr.add(frames);e.n++;e.fp++;if(src==='B'||(src==='M'&&o.vizLat))e.b++;V.ver=(V.ver||0)+1}
     else if(!V.d[k+'|'+key])V.d[k+'|'+key]=v}
-  if(ecNoSv&&(o.nachname||o.vorname))V.noSv=true;
+  if(t.startsWith('e-card')&&!o.svOk&&(o.nachname||o.vorname))V.noSv=true;
+  if(o.svRaw&&!o.svOk){V.f.svx=V.f.svx||{};V.f.svx[o.svRaw]=(V.f.svx[o.svRaw]||0)+1}
   for(const c of o.kandidaten||[])V.kand.add(c);
+  if(o.ecWhy){V.why=V.why||new Set();for(const w of o.ecWhy)V.why.add(w)}
   if(o.unsicher)V.uns++;if(o.valid)V.valid=true;if(o.gekuerzt&&!(o.vizSur&&o.vizGiv))V.gekuerzt=true;if(o.vizSur&&(o.vizGiv||!o.mrzGiv))V.viz=true;if(o.gebAusSv)V.gebAusSv=true;if(o.mrz)V.mrz=true;if(o.schwach)V.schwach=true;if(o.generic)V.generic=true;
   if(o.mrz&&o.vizLat)V.latViz=true;if(o.mrz&&DOCS.accentRisk(o))V.accRisk=true;if(o.fixL)V.fixL=true;
 }
@@ -1048,21 +1081,29 @@ function nameSure(V,k,v){if(!v)return true;const d=nameDec(V,k);if(!d||d.value!=
   if(d.top.vs.some(w=>w.t!==v&&w.f.size>=2&&!sameBut(w.t)&&w.n*2>=e.n))return false;
   if(k==='vorname'&&DOCS.lexScore(v)<1&&(hr<3||DOCS.lexAlt(v).length))return false; // unbekannter Vorname: 3 Bilder und keine verwechselbare bekannte Schreibweise
   // beide Lesemodelle (Deutsch und Sonderzeichen) müssen dieselben Buchstaben gelesen haben – unterschiedliche Fehlerbilder, gemeinsamer Fehler sehr unwahrscheinlich
-  const fb=x=>DOCS.fold(x.replace(/ß/g,'b')).replace(/[^a-z]/g,''),fv=fb(v);let ra=0,rb=0;
-  for(const [w,f] of Object.entries(V.x[k]||{}))if(fb(w)===fv){ra+=f.n-f.b;rb+=f.b}
-  if(ra<1||rb<1)return false;
+  const fb=x=>DOCS.fold(x.replace(/ß/g,'b')).replace(/[^a-z]/g,''),fv=fb(v);let ra=0,rb=0,rd=0;const dBy={};
+  for(const [w,f] of Object.entries(V.x[k]||{})){const g=fb(w),dd=f.d||0;if(dd)dBy[g]=(dBy[g]||0)+dd;if(g===fv){ra+=f.n-f.b;rb+=f.b-dd;rd+=dd}}
+  const dAll=Object.values(dBy).reduce((a,b)=>a+b,0);
+  // genaues Lesemodell D: hat es die Zeile gelesen, muss es mehrheitlich genau diese Buchstaben gelesen haben (sonst nie grün)
+  if(dAll&&(rd<1||Object.entries(dBy).some(([g,c])=>g!==fv&&c>=rd)))return false;
+  // D geladen, aber noch nicht dran: kurz auf seine Lesung warten (höchstens 3 Versuche)
+  if(!dAll&&wD&&V.foc&&(V.dTry||0)<3)return false;
+  // mindestens zwei von drei unabhängigen Lesemodellen (Deutsch, Latein schnell, Latein genau) lesen dieselben Buchstaben
+  if((ra>=1)+(rb>=1)+(rd>=1)<2)return false;
   // ganze Karte und gezielt nachgelesene Zeile müssen übereinstimmen (verschiedene Bildausschnitte → verschiedene Fehler)
   if(V.foc&&!(e.fp>=1&&e.fc>=1))return false;
   // dünne Striche (I l i 1) sind das Hauptrisiko: jede nennenswerte Lesung mit anderen dünnen Strichen → prüfen
   const tk=x=>fb(x).replace(/[il1j]/g,''),tv=tk(v);
   if(Object.entries(V.x[k]||{}).some(([w,f])=>fb(w)!==fv&&tk(w)===tv&&f.n>=Math.max(1,.2*e.n)))return false;
   return true}
-function voteName(V,k,t,src){if(!t)return;const key=nkey(t);V.f[k]=V.f[k]||{};V.f[k][key]=(V.f[k][key]||0)+1;V.fr[k]=V.fr[k]||{};(V.fr[k][key]=V.fr[k][key]||new Set()).add(frames);
-  const X=V.x[k]=V.x[k]||{},e=X[t]=X[t]||{fr:new Set(),hr:new Set(),n:0,b:0,fp:0,fc:0,key};e.fr.add(frames);if(curRes>=HIRES)e.hr.add(frames);e.n++;e.fc++;V.foc=true;if(src==='B')e.b++;V.ver=(V.ver||0)+1}
+function voteName(V,k,t,src,fr,res){if(!t)return;fr=fr??frames;res=res??curRes;const key=nkey(t);V.f[k]=V.f[k]||{};V.f[k][key]=(V.f[k][key]||0)+1;V.fr[k]=V.fr[k]||{};(V.fr[k][key]=V.fr[k][key]||new Set()).add(fr);
+  const X=V.x[k]=V.x[k]||{},e=X[t]=X[t]||{fr:new Set(),hr:new Set(),n:0,b:0,d:0,fp:0,fc:0,key};e.fr.add(fr);if(res>=HIRES)e.hr.add(fr);e.n++;e.fc++;V.foc=true;if(src==='B'||src==='D')e.b++;if(src==='D')e.d=(e.d||0)+1;V.ver=(V.ver||0)+1}
 const topv=(V,k)=>{if(k==='nachname'||k==='vorname')return nameOf(V,k);const key=topKey(V,k);return key?V.d[k+'|'+key]||key:''};
 const cntv=(V,k)=>{const m=V.f[k];return m?Math.max(...Object.values(m)):0};
 const frv=(V,k)=>{if(k==='nachname'||k==='vorname'){const d=nameDec(V,k);return d&&d.exact?d.exact.f.size:0}const key=topKey(V,k);return key&&V.fr[k]&&V.fr[k][key]?V.fr[k][key].size:0};
 function resultOf(b){const V=votes[b],t=V.generic?Object.entries(V.tc).sort((x,y)=>(x[0]==='sonstiger Ausweis')-(y[0]==='sonstiger Ausweis')||y[1]-x[1])[0][0]:V.typ,o={typ:t,bk:b};for(const k of KEYS)o[k]=topv(V,k);o.svOk=!!o.sv;o.verified=verifiedOf(t,V,o);o.ibanOk=!!o.iban;o.bank=t==='Bankkarte';o.nameWeak=!!o.nachname&&(cntv(V,'nachname')<2||(!!o.vorname&&cntv(V,'vorname')<2));o.mrz=!!V.mrz;o.valid=!!V.valid;o.gekuerzt=!!V.gekuerzt&&!V.viz;o.viz=!!V.viz;o.gebAusSv=!!V.gebAusSv&&!!o.geb;o.raw=V.raw;o.unsicher=V.uns>V.n/2;o.schwach=!!V.schwach;o.generic=!!V.generic;
+  if(!o.svOk&&V.f.svx){o.svRaw=topKey(V,'svx');o.svBad=true}
+  o.why=V.why?[...V.why]:[];
   o.kandidaten=[...V.kand].filter(c=>nkey(c)!==nkey(o.nachname||'')&&nkey(c)!==nkey(o.vorname||'')).slice(0,4);return o}
 // Namen gelten nur als sicher, wenn sie unabhängig bestätigt sind
 function verifiedOf(t,V,o){
@@ -1079,7 +1120,8 @@ function verifiedOf(t,V,o){
 const strongSv=o=>{const b6=o.geb?o.geb.slice(0,2)+o.geb.slice(3,5)+o.geb.slice(8,10):'';return o.svOk&&b6&&o.sv.replace(' ','').slice(4)===b6};
 // grün erst, wenn die Daten gesichert sind (Prüfziffern oder mehrere gleiche Lesungen)
 function complete(b){
-  const V=votes[b],o=resultOf(b),t=o.typ,now=performance.now(),nf=Math.max(frv(V,'nachname'),(V.fr.nachname?Math.max(0,...Object.values(V.fr.nachname).map(x=>x.size)):0)),wait=ms=>{if(!grace)grace=now;return now-grace>ms&&nf>=3||now-grace>ms*2};
+  const V=votes[b],o=resultOf(b),t=o.typ,now=performance.now(),nf=Math.max(frv(V,'nachname'),(V.fr.nachname?Math.max(0,...Object.values(V.fr.nachname).map(x=>x.size)):0)),wait=ms=>{if(!grace)grace=now;if(wD&&V.foc&&!(V.dTry>=1))ms+=2000;if(o.nachname&&!DOCS.plausible(o.nachname)||o.vorname&&!DOCS.plausible(o.vorname))return false; // unleserliche Namen nie automatisch übernehmen – weiter lesen oder Taste drücken
+    return now-grace>ms&&nf>=3||now-grace>ms*2};
   if(t==='Bankkarte'){
     if(!(o.ibanOk||(o.karte&&frv(V,'karte')>=2)))return false;
     if(!o.nachname||o.verified)return true;return wait(2500);
@@ -1088,7 +1130,8 @@ function complete(b){
   if(V.mrz){if(!(V.valid||(cntv(V,'nummer')>=2&&cntv(V,'geb')>=2)))return false;
     if(V.viz&&o.verified)return true;return wait(2500);}
   if(t.startsWith('e-card')){
-    if(!o.svOk)return false;
+    // e-card ohne gültige SV-Nr.: dieselben 10 Ziffern mehrfach gelesen (Prüfziffer falsch, z. B. Musterkarte) → als e-card erfassen, gelb
+    if(!o.svOk){if(!(o.vorname&&o.nachname))return false;return wait(cntv(V,'svx')>=3?5000:9000)}
     if(o.vorname&&o.verified)return true;
     return wait(o.vorname?4500:8000);
   }
@@ -1121,7 +1164,7 @@ function digest(ta,tb,tc,tbo){
 }
 // ---------- Namenszeilen gezielt nachlesen: einmal gefunden, dann in jedem Bild nur diese Zeilen (schnell, viele Lesungen) ----------
 let focus=null,ori={base:-1,flip:false,low:0,tries:0},lastQ=null,rectMiss=0,lastQuadFull=null,curRes=0,holdDup=0;
-const HIRES=900; // Kartenbreite in Kamerapixeln, ab der i/l/1 sicher unterscheidbar sind
+const HIRES=640; // Kartenbreite in Kamerapixeln, ab der i/l/1 bei scharfem Bild sicher unterscheidbar sind (Namenszeile ≈ 18 px hoch) – auch weiter entfernte, scharfe Karten zählen
 function locate(ra,src){
   const r=bestResult();if(!r||!r.bk||!(r.vorname||r.nachname)||!ra||!ra.words||!ra.words.length)return;
   if(focus&&focus.bk===r.bk&&(focus.box.vorname||!r.vorname)&&(focus.box.nachname||!r.nachname))return;
@@ -1133,26 +1176,33 @@ function locate(ra,src){
   if(focus&&focus.bk===r.bk&&focus.W===W&&focus.H===H){box.vorname=box.vorname||focus.box.vorname;box.nachname=box.nachname||focus.box.nachname}
   if(box.vorname||box.nachname)focus={bk:r.bk,box,miss:0,W,H};
 }
-async function readFocus(src){
-  if(!focus||src.width!==focus.W||src.height!==focus.H)return '';
+// Namenszeilen einmal ausschneiden (3 Bildvarianten je Zeile), dann von mehreren Lesemodellen lesen lassen
+function focusStack(src){
+  if(!focus||src.width!==focus.W||src.height!==focus.H)return null;
   const W=src.width,H=src.height,parts=[];
   for(const k of ['vorname','nachname']){const b=focus.box[k];if(!b)continue;
     const h=(b.y1-b.y0)*H,x0=Math.max(0,b.x0*W-.9*h),x1=Math.min(W,b.x1*W+.9*h),y0=Math.max(0,b.y0*H-.5*h),y1=Math.min(H,b.y1*H+.65*h);if(x1-x0<8||y1-y0<8)continue;
     const cr=cropOf(src,{x:x0,y:y0,w:x1-x0,h:y1-y0},1400);for(const m of ['lum','nrm','shp'])parts.push({k,c:enhance(cr,m,'',0,true)})}
-  if(!parts.length)return '';
+  if(!parts.length)return null;
   const gap=28,Wt=Math.max(...parts.map(p=>p.c.width))+40,Ht=parts.reduce((s,p)=>s+p.c.height+gap,gap),c=mkC(Wt,Ht),x=c.getContext('2d');x.fillStyle='#FFFFFF';x.fillRect(0,0,Wt,Ht);
   let y=gap;for(const p of parts){x.drawImage(p.c,20,y);p.y0=y;p.y1=y+p.c.height;y+=p.c.height+gap}
-  const r=(await wB.recognize(c)).data,out={vorname:[],nachname:[]};
-  for(const l of r.lines||[]){const yc=(l.bbox.y0+l.bbox.y1)/2,p=parts.find(p=>yc>=p.y0-10&&yc<=p.y1+10);if(!p)continue;const t=DOCS.normName(l.text,p.k==='vorname');if(t)out[p.k].push(t)}
-  return {focus:out};
+  return {c,parts:parts.map(p=>({k:p.k,y0:p.y0,y1:p.y1}))};
 }
-function focusVote(fo){
-  if(window.__t)(window.__fv=window.__fv||[]).push(JSON.stringify({box:focus&&focus.box,fo}));
-  if(!focus)return false;const V=votes[focus.bk];if(!V)return false;let any=false;
+function stackRead(r,parts){const out={vorname:[],nachname:[]};
+  for(const l of r.lines||[]){const yc=(l.bbox.y0+l.bbox.y1)/2,p=parts.find(p=>yc>=p.y0-10&&yc<=p.y1+10);if(!p)continue;const t=DOCS.normName(l.text,p.k==='vorname');if(t)out[p.k].push(t)}
+  return out}
+async function readFocus(src){const st=focusStack(src);if(!st)return '';return {focus:stackRead((await wB.recognize(st.c)).data,st.parts)}}
+// Lesemodell D läuft nebenher (blockiert das Scannen nie); sein Ergebnis zählt für das Bild, aus dem die Zeilen stammen
+function runD(st,bk,fr,res){if(!wD||dBusy||!st)return;dBusy=true;const g=vgen,t0=performance.now();
+  wD.recognize(st.c).then(r=>{dTimes.push(Math.round(performance.now()-t0));if(g!==vgen)return;focusVote(stackRead(r.data,st.parts),'D',bk,fr,res)}).catch(e=>console.warn('D',e)).finally(()=>{dBusy=false})}
+function focusVote(fo,src,bk,fr,res){src=src||'B';
+  if(window.__t)(window.__fv=window.__fv||[]).push(JSON.stringify({src,box:focus&&focus.box,fo}));
+  bk=bk||(focus&&focus.bk);if(!bk)return false;const V=votes[bk];if(!V)return false;let any=false;
   for(const k of ['vorname','nachname']){const cur=nameOf(V,k),cs=DOCS.shape(cur||'');
-    for(const t of fo[k]||[]){if(cs&&DOCS.lev(DOCS.shape(t),cs)>Math.max(1,cs.length*.25|0))continue;voteName(V,k,t,'B');any=true}}
-  if(!any){if(++focus.miss>=2)focus=null;return false}focus.miss=0;
-  if(scanning&&complete(focus.bk)){accept(resultOf(focus.bk));return true}return false;
+    for(const t of fo[k]||[]){if(cs&&DOCS.lev(DOCS.shape(t),cs)>Math.max(1,cs.length*.25|0))continue;voteName(V,k,t,src,fr,res);any=true}}
+  if(src==='D'){V.dTry=(V.dTry||0)+1;V.ver=(V.ver||0)+1;if(!any)return false}
+  else{if(!any){if(focus&&++focus.miss>=2)focus=null;return false}if(focus)focus.miss=0}
+  if(scanning&&!deepOn&&complete(bk)){accept(resultOf(bk));return true}return false;
 }
 const qc=q=>[(q[0][0]+q[1][0]+q[2][0]+q[3][0])/4,(q[0][1]+q[1][1]+q[2][1]+q[3][1])/4];
 
@@ -1166,6 +1216,7 @@ async function loop(id){
       const T0=performance.now(),an=analyze(view.cv,view.ctr),T1=performance.now();
       if(an.quad)lastQuadFull={quad:an.quad,asp:an.asp,af:an.af,t:performance.now(),W:view.cv.width};
       else if(lastQuadFull&&performance.now()-lastQuadFull.t<1200&&lastQuadFull.W===view.cv.width){const L=analyze.last,k=L.W/view.cv.width;Object.assign(an,{quad:lastQuadFull.quad,asp:lastQuadFull.asp,af:lastQuadFull.af,tracked:true,sharp:L.regS(lastQuadFull.quad.map(p=>[p[0]*k,p[1]*k]))})}
+      HUD.q=an.quad?{quad:an.quad,cmiss:an.cmiss,vw:view.cv.width,vh:view.cv.height,t:performance.now()}:HUD.q;
       shh.push(an.sharp);if(shh.length>12)shh.shift();const smax=Math.max(...shh);
       // unscharfe Bilder überspringen und sofort das nächste nehmen
       if(shh.length>3&&an.sharp<smax*.5&&skipN<3){skipN++;busy=false;if(performance.now()>cool)$('ctext').textContent='Unscharf – Karte ruhig halten';await sleep(40);continue}
@@ -1176,13 +1227,15 @@ async function loop(id){
         lastQ={c,af:an.af,asp:an.asp}}
       const rect=!!an.quad&&rectMiss<3;let src,ang=0;
       if(an.quad){const q=an.quad,L=(a,b)=>Math.hypot(q[b][0]-q[a][0],q[b][1]-q[a][1]),sc=1/((grabView.k)||1);curRes=Math.max(L(0,1),L(3,2),L(0,3),L(1,2))*sc}else curRes=view.g.w*.85/((grabView.k)||1);
-      if(rect){const w0=warpCard(view.cv,an);if(ori.base<0)ori.base=textDir(w0)==='v'?90:0;src=rotC(w0,ori.base+(ori.flip?180:0))}
+      if(an.quad&&!an.tracked)HUD.cm=an.cmiss;
+      let geo=null;if(rect){const w0=warpCard(view.cv,an);if(ori.base<0)ori.base=textDir(w0)==='v'?90:0;src=rotC(w0,ori.base+(ori.flip?180:0));geo={...warpCard.geo,deg:ori.base+(ori.flip?180:0)}}
       else{src=scaleTo(cropOf(view.cv,view.g,2000),1400);ang=skew(src);if(rectMiss>=3)rectMiss=0}
       frameDup=false;lastQuad=!!an.quad;
-      const T2=performance.now(),t0=performance.now(),soft=an.sharp<smax*.8,runC=mrzSeen||frames%3===1,useFocus=rect&&!!focus&&!mrzSeen&&frames%4!==0;
+      const T2=performance.now(),t0=performance.now(),soft=an.sharp<smax*.8,runC=mrzSeen||frames%3===1,st=rect&&focus&&!mrzSeen?focusStack(src):null,useFocus=!!st&&frames%4!==0;
+      if(st&&wD&&!dBusy)runD(st,focus.bk,frames,curRes);
       const [ra,tb,tc]=await Promise.all([
         mrzSeen&&frames%2===0?stripsText(wA,enhance(src,'lum','',ang,rect)).then(t=>({text:t,words:[],confidence:60})):wA.recognize(enhance(src,frames%2?'nrm':soft?'shp':'lum','',ang,rect)).then(r=>r.data),
-        mrzSeen&&frames%2===0?mrzB(src,ang,rect):useFocus?readFocus(src):wB.recognize(enhance(src,frames%2?(soft?'shp':'lum'):'nrm','',ang,rect)).then(r=>r.data.text),
+        mrzSeen&&frames%2===0?mrzB(src,ang,rect):useFocus?wB.recognize(st.c).then(r=>({focus:stackRead(r.data,st.parts)})):wB.recognize(enhance(src,frames%2?(soft?'shp':'lum'):'nrm','',ang,rect)).then(r=>r.data.text),
         runC?wC.recognize(enhance(src,'lum','bottom',ang,rect)).then(r=>r.data.text):Promise.resolve('')]);
       const ta=ra.text||'',tbs=typeof tb==='string'?tb:'';
       // maschinenlesbare Zeile nur bei echter <<<-Zeile annehmen (das MRZ-Modell liest Muster sonst leicht als <)
@@ -1197,12 +1250,91 @@ async function loop(id){
           if(!ok&&!bestResult()){if(++ori.low>=2){ori.flip=!ori.flip;ori.low=0;focus=null;if(++ori.tries>=3){ori.base=(ori.base+90)%180;ori.tries=0}}}else ori.low=0;
           rectMiss=bestResult()?0:rectMiss+1;locate(ra,src)}
         if(!frameDup&&scans.length===n0)keep(src,an.sharp,rect,ang,curRes);
+        try{hudWords(geo,src,ra.words,view);hudRows(an)}catch(e){console.warn('hud',e)}
         liveStatus(ta,an);
         if(performance.now()-tScan>8000)$('tip').hidden=false;
       }
     }catch(e){console.error(e)}
     busy=false;
   }
+}
+// ---------- Analyse-Ansicht: zeigt live, was der Scanner sieht, liest und prüft ----------
+const HUD={q:null,fr:null,raf:0,rows:[],hold:0};
+const hudFold=t=>DOCS.fold(t||'').replace(/[^a-z0-9]/g,'');
+function hudPt(g,sw,sh,x,y){let u=x,v=y;const d=((g.deg%360)+360)%360;
+  if(d){const a=-d*Math.PI/180,dx=x-sw/2,dy=y-sh/2;u=g.W/2+dx*Math.cos(a)-dy*Math.sin(a);v=g.H/2+dx*Math.sin(a)+dy*Math.cos(a)}
+  const h=g.h,z=h[6]*u+h[7]*v+1;return [(h[0]*u+h[1]*v+h[2])/z+g.bx,(h[3]*u+h[4]*v+h[5])/z+g.by]}
+// nach jedem gelesenen Bild: Wörter auf die Karte im Kamerabild zurückrechnen und erkannte Felder markieren
+function hudWords(geo,src,words,view){
+  if(!geo||!words||!words.length){HUD.fr=null;return}
+  const r=bestResult(),V=r&&votes[r.bk],boxes=[],used=new Set();
+  const tag=(test,label,st)=>{let last=null;for(let i=0;i<words.length;i++){if(used.has(i))continue;if(test(words[i].text)){used.add(i);last={i,label:'',st};boxes.push(last)}}if(last)last.label=label+' '+({ok:'✓',wa:'!',no:'✗'}[st]||'')};
+  if(r){
+    for(const [k,lab] of [['nachname','NACHNAME'],['vorname','VORNAME']]){const v=r[k];if(!v)continue;const toks=v.split(/[\s\-]+/).map(hudFold).filter(t=>t.length>1),st=V&&nameSure(V,k,v)?'ok':'wa';
+      tag(w=>{const f=hudFold(w);return f.length>1&&toks.some(t=>t===f||t.length>=4&&DOCS.lev(t,f)<=1)},lab,st)}
+    const dig=t=>(t||'').replace(/\D/g,'');
+    const svv=r.svOk?r.sv:r.svRaw;if(svv){const p=svv.split(' ');tag(w=>{const g=dig(w);return g.length>=4&&p.some(x=>g===x||g===dig(svv))},'SV-NR.',r.svOk?'ok':'no')}
+    if(r.geb){const g0=dig(r.geb);tag(w=>{const g=dig(w);return g.length>=6&&(g===g0||g0.endsWith(g)||g0.startsWith(g))},'GEB.',r.verified||r.svOk?'ok':'wa')}
+    if(r.nummer&&!r.typ.startsWith('e-card')){const n0=hudFold(r.nummer);tag(w=>hudFold(w)===n0,'NR.',r.valid?'ok':'wa')}
+  }
+  const map=b=>[[b.x0,b.y0],[b.x1,b.y0],[b.x1,b.y1],[b.x0,b.y1]].map(([x,y])=>hudPt(geo,src.width,src.height,x,y));
+  const all=words.filter(w=>(w.confidence||0)>35&&w.text.trim().length>1).slice(0,80).map(w=>map(w.bbox));
+  HUD.fr={t:performance.now(),vw:view.cv.width,vh:view.cv.height,all,tags:boxes.map(b=>({poly:map(words[b.i].bbox),label:b.label,st:b.st}))};
+}
+const HC={ok:'#6BBE12',wa:'#FFC400',no:'#E0283C',run:'#FFFFFF'},HS={ok:'rgba(20,45,0,.9)',wa:'rgba(60,35,0,.9)',no:'rgba(60,0,10,.85)',run:'rgba(0,0,0,.8)'};
+function hudDraw(){
+  HUD.raf=requestAnimationFrame(hudDraw);
+  const cv=$('hud');if(!cv)return;const cw=cv.clientWidth,ch=cv.clientHeight,dpr=Math.min(2,window.devicePixelRatio||1);
+  if(cv.width!==Math.round(cw*dpr)||cv.height!==Math.round(ch*dpr)){cv.width=Math.round(cw*dpr);cv.height=Math.round(ch*dpr)}
+  const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,cw,ch);
+  const now=performance.now(),q=HUD.q;if(!scanning||!q||now-q.t>900)return;
+  const st=$('guide').className.includes('ok')?'ok':$('guide').className.includes('part')?'wa':'run',col=HC[st];
+  const sx=cw/q.vw,sy=ch/q.vh,P=q.quad.map(p=>[p[0]*sx,p[1]*sy]),poly=(pts,close=true)=>{x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));if(close)x.closePath()};
+  // gelesene Wörter (fein) und erkannte Felder (farbig, mit Beschriftung)
+  const fr=HUD.fr;if(fr&&now-fr.t<2500&&fr.vw===q.vw){const fx=cw/fr.vw,fy=ch/fr.vh,M=pp=>pp.map(p=>[p[0]*fx,p[1]*fy]),fade=Math.min(1,(now-fr.t)/250);
+    x.lineWidth=1;x.strokeStyle=`rgba(255,255,255,${.35*fade})`;for(const b of fr.all){poly(M(b));x.stroke()}
+    x.font='700 11px Plex,system-ui,sans-serif';x.textBaseline='middle';const placed=[];
+    for(const b of fr.tags){const pp=M(b.poly);x.lineWidth=2;x.strokeStyle=HC[b.st];x.fillStyle=HC[b.st]+'33';poly(pp);x.fill();x.stroke();
+      if(b.label){const tw=x.measureText(b.label).width+10,rx=(pp[1][0]+pp[2][0])/2+6,ry=(pp[1][1]+pp[2][1])/2,tx=rx+tw<cw-2?rx:Math.max(2,(pp[0][0]+pp[3][0])/2-6-tw);let ty=Math.max(2,Math.min(ch-18,ry-8));
+        for(const r of placed)if(tx<r[0]+r[2]&&tx+tw>r[0]&&ty<r[1]+17&&ty+17>r[1])ty=r[1]+(ty>=r[1]?17:-17);placed.push([tx,ty,tw]);
+        x.fillStyle=HC[b.st];x.beginPath();x.roundRect?x.roundRect(tx,ty,tw,16,4):x.rect(tx,ty,tw,16);x.fill();
+        x.fillStyle='#FFFFFF';x.shadowColor=HS[b.st];x.shadowBlur=2;x.shadowOffsetY=1;x.fillText(b.label,tx+5,ty+8.5);x.shadowBlur=0;x.shadowOffsetY=0}}}
+  // Kartenrand fein, Ecken als Klammern; fehlende Ecke gestrichelt und benannt
+  x.lineWidth=1.5;x.strokeStyle=col+'B0';poly(P);x.stroke();
+  x.lineWidth=4;x.lineCap='round';
+  for(let i=0;i<4;i++){const p=P[i],a=P[(i+1)%4],b=P[(i+3)%4],L=.13,miss=q.cmiss&&q.cmiss[i];
+    x.setLineDash(miss?[5,5]:[]);x.strokeStyle=miss?'#FFC400':col;poly([[p[0]+(a[0]-p[0])*L,p[1]+(a[1]-p[1])*L],p,[p[0]+(b[0]-p[0])*L,p[1]+(b[1]-p[1])*L]],false);x.stroke();
+    if(miss){x.setLineDash([]);x.font='700 11px Plex,system-ui,sans-serif';const t='Ecke ergänzt',tw=x.measureText(t).width,mx=(P[0][0]+P[1][0]+P[2][0]+P[3][0])/4,my=(P[0][1]+P[1][1]+P[2][1]+P[3][1])/4,px=p[0]+(mx-p[0])*.22,py=p[1]+(my-p[1])*.22,tx=Math.max(2,Math.min(cw-tw-2,px-tw/2)),ty=Math.max(10,Math.min(ch-10,py));
+      x.fillStyle='#FFFFFF';x.shadowColor='rgba(0,0,0,.9)';x.shadowBlur=3;x.fillText(t,tx,ty);x.shadowBlur=0}}
+  x.setLineDash([]);
+  // Abtastlinie läuft über die Karte, solange analysiert wird
+  if(st!=='ok'){const f=(now%1700)/1700,lp=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],L0=lp(P[0],P[3],f),R0=lp(P[1],P[2],f),L1=lp(P[0],P[3],Math.max(0,f-.12)),R1=lp(P[1],P[2],Math.max(0,f-.12));
+    const gr=x.createLinearGradient(L1[0],L1[1],L0[0],L0[1]);gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(1,'rgba(255,255,255,.22)');x.fillStyle=gr;poly([L1,R1,R0,L0]);x.fill();
+    x.lineWidth=2;x.strokeStyle='rgba(255,255,255,.9)';x.shadowColor='#FFFFFF';x.shadowBlur=8;poly([L0,R0],false);x.stroke();x.shadowBlur=0}
+}
+function hudStart(){if(!HUD.raf)HUD.raf=requestAnimationFrame(hudDraw)}
+function hudStop(){if(HUD.raf)cancelAnimationFrame(HUD.raf);HUD.raf=0;HUD.q=null;HUD.fr=null;const cv=$('hud');if(cv)cv.getContext('2d').clearRect(0,0,cv.width,cv.height)}
+// Prüfliste unter der Kamera: jede Prüfung mit Ergebnis (✓ sicher, ! prüfen, ✗ falsch, › läuft)
+function modelMarks(V,k,v){const fb=t=>DOCS.fold(t.replace(/ß/g,'b')).replace(/[^a-z]/g,''),fv=fb(v);let a=0,b=0,d=0,dAll=0;
+  for(const [w,f] of Object.entries(V.x[k]||{})){const dd=f.d||0;dAll+=dd;if(fb(w)===fv){a+=f.n-f.b;b+=f.b-dd;d+=dd}}
+  return ['A'+(a?'✓':'·'),'B'+(b?'✓':'·'),wD?'D'+(dAll?(d?'✓':'✗'):'…'):''].filter(Boolean).join(' ')}
+function hudRows(an,o,V){
+  if(!o&&performance.now()<HUD.hold)return;
+  const r=o||bestResult();V=V||(r&&votes[r.bk]);const rows=[],add=(lab,val,st)=>rows.push({lab,val,st});
+  if(an&&an.quad){const m=(an.cmiss||[]).filter(Boolean).length;add('Kartenrand',(m?`${4-m} Ecken + ${m} ergänzt`:'4 Ecken')+' · entzerrt'+(an.tracked?' · verfolgt':''),'ok')}
+  else if(!o)add('Kartenrand',an?'suche Karte …':'warte auf Bild …','run');
+  if(an&&an.quad&&!o){const sp=Math.round(100*(an.sharp||0)/Math.max(1,...shh));add('Bild',`Schärfe ${sp} % · Karte ${Math.round(curRes)} px`+(curRes<HIRES?' · näher':''),curRes>=HIRES&&sp>=55?'ok':'wa')}
+  if(r){add('Kartentyp',r.typ+(r.why&&r.why.length?' · '+r.why.join(', '):r.mrz?' · Ausweiszeile':''),'ok');
+    if(r.svOk)add('SV-Nummer',r.sv+' · Prüfziffer ✓','ok');else if(r.svBad)add('SV-Nummer',r.svRaw+' · Prüfziffer falsch','no');
+    else if(r.mrz)add('Ausweiszeile',r.valid?'Prüfziffern ✓':'prüfe …',r.valid?'ok':'run');else if(r.iban)add('IBAN','Prüfziffer ✓','ok');
+    else if(r.nummer)add('Ausweis-Nr.',r.nummer,'wa');else if(r.typ.startsWith('e-card'))add('SV-Nummer','lese …','run');
+    for(const [k,lab] of [['nachname','Nachname'],['vorname','Vorname']]){const v=r[k];if(!v){add(lab,o?'–':'lese …',o?'wa':'run');continue}add(lab,v+'  '+(V?modelMarks(V,k,v):''),V&&nameSure(V,k,v)?'ok':'wa')}
+    if(r.geb)add('Geburtsdatum',r.geb+(r.gebAusSv?' · aus SV-Nr.':''),r.verified||r.svOk?'ok':'wa');
+    if(o)add('Ergebnis',o.verified?'gesichert erfasst':'erfasst – bitte prüfen',o.verified?'ok':'wa')}
+  else if(!o)add('Kartentyp','analysiere …','run');
+  HUD.rows=rows;if(o)HUD.hold=performance.now()+1800;
+  const el=$('hudlog');if(!el)return;const ic={ok:'✓',wa:'!',no:'✗',run:'›'};
+  el.innerHTML=`<div class="hh"><span>Analyse · ${wD?4:3} Lesemodelle${$('vid').videoWidth?' · Kamera '+$('vid').videoWidth+'×'+$('vid').videoHeight:''}</span><span>Bild ${frames}</span></div>`+rows.map(w=>`<div class="r"><span class="${w.st}">${ic[w.st]}</span><span class="k">${esc(w.lab)}</span><span class="v${w.st==='run'?' cur':''}">${esc(w.val)}</span></div>`).join('');
 }
 const anon=t=>t.replace(/[A-ZÄÖÜ]/g,'A').replace(/[a-zäöüß]/g,'a').replace(/\d/g,'9');
 function liveStatus(ta,an){
@@ -1211,8 +1343,8 @@ function liveStatus(ta,an){
   const id=!!best&&(best.svOk||(!!best.nummer&&(best.mrz||!!best.geb))||!!best.iban),nm=!!best&&!!best.nachname&&!!best.vorname,gb=!!best&&!!best.geb;
   $('kSv').classList.toggle('on',id);$('kName').classList.toggle('on',nm);$('kGeb').classList.toggle('on',gb);
   if(performance.now()>cool){$('guide').className='guide';const nmv=best?[best.vorname,best.nachname].filter(Boolean).join(' '):'';
-    $('ctext').textContent=nmv&&an&&an.quad&&curRes<HIRES&&!best.verified?nmv+' – bitte etwas näher heran':nmv?best.typ+': '+nmv+' – ruhig halten …':best?'Erkenne '+best.typ+' … ruhig halten':an&&!an.quad?(scans.length?'Nächste Karte ins Bild halten':'Karte ins Bild halten'):an&&an.af<.07?'Etwas näher heran':'Lese … ruhig halten'}
-  $('diag').textContent=`Kamera ${v.videoWidth}×${v.videoHeight} · Bild ${frames} · ${(avg/1000).toFixed(1).replace('.',',')} s pro Bild · ${lastQuad?'Karte entzerrt':'Kartenrand nicht gefunden'}${best?' · erkannt: '+best.typ:''}`;
+    $('ctext').textContent=nmv&&!best.verified&&!(DOCS.plausible(best.nachname||'x')&&DOCS.plausible(best.vorname||'xa'))?'Schrift noch unklar – näher heran und ruhig halten':nmv&&an&&an.quad&&curRes<HIRES&&!best.verified?nmv+' – bitte etwas näher heran':nmv?best.typ+': '+nmv+' – ruhig halten …':best?'Erkenne '+best.typ+' … ruhig halten':an&&!an.quad?(scans.length?'Nächste Karte ins Bild halten':'Karte ins Bild halten'):an&&an.af<.07?'Etwas näher heran':'Lese … ruhig halten'}
+  $('diag').textContent=`Kamera ${v.videoWidth}×${v.videoHeight} · Bild ${frames} · ${(avg/1000).toFixed(1).replace('.',',')} s pro Bild · ${lastQuad?'Karte entzerrt':'Kartenrand nicht gefunden'} · ${wD?'4 Lesemodelle':'3 Lesemodelle (4. lädt)'}${best?' · erkannt: '+best.typ:''}`;
   $('live').textContent=anon(ta.split('\n').filter(l=>l.trim()).slice(0,10).join('\n'));
 }
 // erfasst: Rahmen grün (sicher) oder gelb (bitte prüfen) – Scannen läuft nahtlos weiter
@@ -1225,8 +1357,9 @@ function accept(o,quiet){
   for(const b in votes){if(b===o.bk)continue;const V=votes[b];if(V.typ===o.typ&&!b.split('#')[1])continue;const r=resultOf(b);
     if(already(tempId(r))||!r.nachname||r.generic&&!r.verified)continue;if((r.svOk||r.valid||r.ibanOk)&&frv(V,'nachname')>=2||r.verified){r.reads=rdOf(V);r.sec=o.sec;r.frames=frames;r.times=[];r.raw=DOCS.maskPan(r.raw||'');r.grp=++grpN;scans.push(r);raws.push(r.typ+':\n'+r.raw)}}
   $('guide').className='guide '+(o.verified?'ok':'part');
-  const nmo=[o.vorname,o.nachname].filter(Boolean).join(' ');$('ctext').textContent=(o.verified?'✓ ':'! ')+(nmo?nmo+' · ':'')+o.typ+(o.verified?' sicher erfasst':' erfasst – bitte prüfen');
+  const nmo=[o.vorname,o.nachname].filter(Boolean).join(' ');$('ctext').textContent=(o.verified?'✓ ':'! ')+(nmo?nmo+' · ':'')+o.typ+(o.verified?' sicher erfasst':o.nameUnread?' erfasst – Name bitte eintippen':' erfasst – bitte prüfen');
   cool=performance.now()+1800;try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
+  try{hudRows(HUD.q?{quad:1,cmiss:HUD.cm}:null,o,votes[o.bk])}catch(e){}
   if(window.__t){window.__t.last=window.__t.votes();const V=votes[o.bk];if(V)window.__why=JSON.stringify(['nachname','vorname'].map(k=>{const v=o[k],d=nameDec(V,k);return [k,v,d&&d.value,d&&d.exact&&d.exact.t,d&&d.lexFix,d&&d.conflict,nameSure(V,k,v),DOCS.plausible(v||'x')]}).concat([[!!V.fixL,!!V.noSv,!!V.schwach,!!V.generic,!!V.mrz]]))}
   resetVotes();tScan=performance.now();renderDocList();
 }
@@ -1250,26 +1383,41 @@ async function deep(){
       for(let i=0;i<list.length;i++){
         if(found&&found.verified||performance.now()-t0>12000)break outer;
         const f=list[i],[ma,mb,mc]=V3[s];frames++;done++;curRes=f.res||0;
-        $('ctext').textContent=`Werte ${list.length} Aufnahmen gründlich aus … ${Math.round(100*done/tot)} %`;$('dbar').style.width=Math.round(15+85*done/tot)+'%';
-        const [ta,tb,tc]=await Promise.all([
+        $('ctext').textContent=`Werte ${list.length} Aufnahmen gründlich aus … ${Math.round(100*done/tot)} %`+(queuedKind?' · '+QTXT[queuedKind].split(' –')[0]:'');$('dbar').style.width=Math.round(15+85*done/tot)+'%';
+        const st=s<2&&wD&&focus&&f.rect?focusStack(f.c):null,fbk=focus&&focus.bk;
+        const [ta,tb,tc,td]=await Promise.all([
           ma==='grnS'?stripsText(wA,enhance(f.c,'grn','',f.ang,f.rect)):wA.recognize(enhance(f.c,ma,'',f.ang,f.rect)).then(r=>r.data.text),
           wB.recognize(enhance(f.c,mb,'',f.ang,f.rect)).then(r=>r.data.text),
-          wC.recognize(enhance(f.c,mc,'bottom',f.ang,f.rect)).then(r=>r.data.text)]);
-        digest(ta,tb,tc);found=bestResult();
+          wC.recognize(enhance(f.c,mc,'bottom',f.ang,f.rect)).then(r=>r.data.text),
+          st?wD.recognize(st.c).then(r=>stackRead(r.data,st.parts)).catch(()=>null):null]);
+        digest(ta,tb,tc);if(td&&fbk)focusVote(td,'D',fbk);found=bestResult();
       }
     }
   }catch(e){console.error(e)}
   busy=false;deepOn=false;relax=false;$('dprog').hidden=true;ctlOn(true);found=bestResult();
   const okDeep=r=>!!r&&(r.verified||!!r.nachname&&(r.svOk||r.valid||r.ibanOk||!!r.nummer&&!r.typ.startsWith('e-card')||r.generic&&frv(votes[r.bk],'nachname')>=2)||r.bank&&(r.ibanOk||!!r.karte));
   if(found&&!okDeep(found))found=null;
+  // Namen nach der gründlichen Auswertung nur übernehmen, wenn die Lesungen sich einig sind – sonst Feld leer lassen (eintippen statt Zeichensalat)
+  if(found&&!found.verified){const V=votes[found.bk],fb=t=>DOCS.fold(t).replace(/[^a-z]/g,'');
+    for(const k of ['nachname','vorname']){const v=found[k];if(!v||!V||!V.x[k])continue;let tot=0,ag=0;const fr=new Set();
+      for(const [w,e] of Object.entries(V.x[k])){tot+=e.n;if(fb(w)===fb(v)){ag+=e.n;for(const f of e.fr)fr.add(f)}}
+      if(!DOCS.plausible(v)||fr.size<2||ag<.45*tot){found[k]='';found.nameUnread=true}}
+    if(!found.nachname&&!found.vorname&&!(found.svOk||found.valid||found.ibanOk))found=null}
   if(found)accept(found);
   return {found,n:list.length};
 }
 // offene Karte: Name/IBAN schon teilweise gelesen oder Karte im Bild gesehen, aber noch nicht erfasst
 const pending=()=>!!bestResult()||buf.some(b=>b.rect&&performance.now()-b.t<8000);
 // Tasten: klare Abgrenzung – Scannen funktioniert aber auch ohne sie nahtlos
+let queuedKind=null;
+const QTXT={done:'„Scan fertig“ vorgemerkt – wird gleich ausgeführt',same:'„Gleiche Karte“ vorgemerkt',other:'„Andere Karte“ vorgemerkt',redo:'„Scan wiederholen“ vorgemerkt'};
+// Tastendruck während der gründlichen Auswertung: vormerken und danach ausführen (keine Taste geht verloren)
 async function boundary(kind){
-  if(deepOn)return;
+  if(deepOn){queuedKind=kind;$('ctext').textContent=QTXT[kind]||'';return}
+  await boundary0(kind);
+  while(queuedKind&&!deepOn){const k=queuedKind;queuedKind=null;if(k==='redo')redo();else await boundary0(k)}
+}
+async function boundary0(kind){
   if(pending()){const r=await deep();if(!r.found&&!dupSeen&&!(kind==='done'&&scans.length&&r.n===0)){showFail(r.n,kind);return}}
   if(kind==='done'){if(!scans.length){showFail(0,kind);return}stopCam();buildPeople();renderCheck();return}
   sameNext=kind==='same'&&scans.length>0;resetVotes();tScan=performance.now();
@@ -1277,7 +1425,7 @@ async function boundary(kind){
   if(!scanning){scanning=true;loop(++loopId)}
 }
 function redo(){
-  if(deepOn)return;let t;
+  if(deepOn){queuedKind='redo';$('ctext').textContent=QTXT.redo;return}let t;
   if(bestResult()||!scans.length)t='Neu – bitte die Karte nochmal zeigen';
   else{const o=scans.pop();raws.pop();t='„'+o.typ+'“ verworfen – bitte nochmal zeigen'}
   resetVotes();tScan=performance.now();renderDocList();$('guide').className='guide';$('ctext').textContent=t;cool=performance.now()+2500;
@@ -1360,6 +1508,8 @@ function buildPeople(){
     const by=k=>{const ds=p.docs.filter(o=>o[k]);return (ds.find(o=>o.verified)||ds[0]||{})[k]||''};
     const g=p.docs.filter(o=>o.geb),gNot=g.filter(o=>!o.gebAusSv);p.f.geb=(gNot.find(o=>o.verified||o.mrz)||gNot[0]||g[0]||{}).geb||'';p.flags.gebAusSv=!gNot.length&&!!g.length;
     for(const k of ['sv','traeger','geschlecht','nation','geburtsort','adresse'])p.f[k]=by(k);
+    if(!p.f.sv){const b=p.docs.find(o=>o.svBad&&o.svRaw);if(b){p.f.sv=b.svRaw;p.flags.svBad=true;p.warn.push('Versicherungsnummer: Prüfziffer stimmt nicht – bitte mit der Karte vergleichen')}}
+    if(p.docs.some(o=>/^muster(frau|mann)$/i.test(o.nachname||'')))p.warn.push('Das ist eine Musterkarte mit Beispieldaten');
     const ec=p.docs.find(o=>o.typ.startsWith('e-card')&&o.ablauf);if(ec)p.f.ecardAblauf=ec.ablauf;
     // abweichende Geburtsdaten auf verschiedenen Karten
     const gs=[...new Set(gNot.map(o=>o.geb))];if(gs.length>1)p.warn.push('Unterschiedliche Geburtsdaten auf den Karten: '+gs.join(' / ')+' – bitte prüfen');
@@ -1402,18 +1552,18 @@ function renderCheck(){
     const nn=k=>{const s=p.nm&&p.nm[k],ok=!!(s&&s.sure);return MRZT(ok&&p.flags.nameMrz==='m'?'':p.flags.nameMrz)||(p.flags.unsicher?'Reihenfolge unsicher – ggf. tauschen':!ok?(foreign?'ausländischer Name – Akzente (é, ó …) bitte prüfen':'nicht sicher bestätigt – bitte prüfen'):s.n>=2?`auf ${s.n} Karten gleich`:'')};
     const F=[['nachname','Nachname',p.f.nachname,nn('nachname'),true],['vorname','Vorname(n)',p.f.vorname,nn('vorname'),true],
       ['geb','Geburtsdatum',p.f.geb,(ageTxt(p.f.geb)+(p.flags.gebAusSv?' · aus SV-Nr. abgeleitet':'')),true],
-      ['sv','Versicherungsnummer',p.f.sv,p.f.sv?'Prüfziffer stimmt':'',isPat],['traeger','Versicherungsträger',p.f.traeger,'',false],
+      ['sv','Versicherungsnummer',p.f.sv,p.flags.svBad?'Prüfziffer stimmt NICHT – bitte prüfen':p.f.sv?'Prüfziffer stimmt':'',isPat],['traeger','Versicherungsträger',p.f.traeger,'',false],
       ['geschlecht','Geschlecht (laut Ausweis)',p.f.geschlecht,'',false],['nation','Staatsangehörigkeit',p.f.nation,'',false],['geburtsort','Geburtsort',p.f.geburtsort,'',false],['adresse','Adresse / Wohnort',p.f.adresse,'',false],['iban','IBAN',p.f.iban,p.f.iban?'Prüfziffer stimmt':'',false],['bic','BIC',p.f.bic,'',false]]
       .filter(([k,,v,,req])=>v||req);
     const ids=(p.ids||[]).map(d=>`<div class="idl">${esc(d.typ)}${d.aussteller?' · '+esc(d.aussteller):''}${d.land?' '+esc(d.land):''}${d.nummer?' · Nr. '+esc(d.nummer):''}${d.bankAblauf?' · gültig bis '+esc(d.bankAblauf):d.ablauf?' · gültig bis '+esc(d.ablauf):''}${expired(d.ablauf)?' <span class="miss">abgelaufen</span>':''}</div>`).join('')
       +(p.f.ecardAblauf&&expired(p.f.ecardAblauf)?'<div class="idl">e-card <span class="miss">abgelaufen</span></div>':'');
     const warn=(p.warn||[]).map(w=>`<div class="err">${esc(w)}</div>`).join('');
-    const pn=esc(pat?.f.vorname||'die Patientin / den Patienten'),minor=!!pat&&pat.age<18,askG=!!pat&&(pat.age<18||pat.age===999);
-    const tag=isPat?'Patient:in'+(pat.age<18?' · minderjährig':''):[p.rel,p.guard===true?'erziehungsberechtigt':''].filter(Boolean).join(' · ');
+    const pn=esc(pat?.f.vorname||'die Patientin / den Patienten'),minor=!!pat&&pat.age<18,askG=!!pat&&(pat.age<14||pat.age===999);
+    const tag=isPat?'Patient:in'+(pat.age<14?' · unter 14':pat.age<18?' · 14–17 Jahre':''):[p.rel,p.guard===true?'obsorgeberechtigt':'',p.pays?'zahlt':''].filter(Boolean).join(' · ');
     const head=tag?`<span class="ptag${isPat?'':' ptag2'}">${esc(tag)}</span>`:'';
     const need=t=>`<span class="miss">${t}</span>`;
-    const rel=isPat?'':`<p class="q">Wer ist das für ${pn}? ${p.rel?'':need('bitte wählen')}</p><div class="roles">${REL.map(r=>`<button class="role${p.rel===r?' on':''}" data-p="${pi}" data-rel="${esc(r)}">${esc(r)}</button>`).join('')}</div>`
-      +(askG?`<p class="q">Erziehungsberechtigt für ${pn}? ${p.guard===undefined&&minor?need('bitte angeben'):''}</p><div class="roles"><button class="role${p.guard===true?' on':''}" data-p="${pi}" data-g="1">Ja</button><button class="role${p.guard===false?' on':''}" data-p="${pi}" data-g="0">Nein</button></div>`:'')
+    const rel=isPat?'':`<p class="q">Wer ist das für ${pn}? <span class="opt">(freiwillig)</span></p><div class="roles">${REL.map(r=>`<button class="role${p.rel===r?' on':''}" data-p="${pi}" data-rel="${esc(r)}">${esc(r)}</button>`).join('')}</div>`
+      +(askG?`<p class="q">Obsorgeberechtigt (erziehungsberechtigt) für ${pn}?</p><div class="roles"><button class="role${p.guard===true?' on':''}" data-p="${pi}" data-g="1">Ja</button><button class="role${p.guard===false?' on':''}" data-p="${pi}" data-g="0">Nein</button></div>`:'')
       +`<p class="q">Außerdem</p><div class="roles"><button class="role${p.pays?' on':''}" data-p="${pi}" data-t="pays">${p.pays?'✓ ':''}zahlt (Kontoinhaber:in)</button><button class="role${p.ins?' on':''}" data-p="${pi}" data-t="ins">${p.ins?'✓ ':''}${pn} ist bei dieser Person mitversichert</button></div>`
       +`<button class="swap" data-swap="${pi}">Diese Person ist die Patientin / der Patient</button>`;
     const fields=F.map(([k,l,v,x])=>{
@@ -1427,7 +1577,8 @@ function renderCheck(){
   $('people').innerHTML=html;
   const kid=pat&&pat.age<14,guardian=people.some(p=>p.role!=='Patient:in'&&p.guard===true);
   const t=scans.map(s=>s.sec.toFixed(1).replace('.',',')+' s').join(' + ');
-  $('stat').textContent=`${scans.length} ${scans.length===1?'Dokument':'Dokumente'}${t?' · erkannt in '+t:''}`+(kid&&!guardian?(people.length>1?' · Bitte bei den weiteren Personen angeben, wer erziehungsberechtigt ist':' · Kind unter 14: Ausweis oder e-card einer erziehungsberechtigten Person fehlt noch'):'');
+  $('stat').textContent=`${scans.length} ${scans.length===1?'Dokument':'Dokumente'}${t?' · erkannt in '+t:''}`;
+  const kw=$('kidwarn');if(kw){kw.hidden=!(kid&&!guardian);kw.textContent=people.length>1?'Unter 14: Bitte angeben, wer obsorgeberechtigt ist. Fehlt die Person, kann trotzdem angemeldet werden – die Einwilligung der Eltern wird vor dem Erstgespräch eingeholt.':'Unter 14: Einwilligung der Eltern fehlt noch – vor dem Erstgespräch einholen. Anmelden geht trotzdem.'}
   $('chkerr').hidden=true;
   $('raw').textContent=raws.join('\n\n');
   $('anon').textContent=raws.map(anon).join('\n\n')+'\n\nBilder: '+scans.map(s=>s.frames+' in '+(s.times||[]).join('/')+' ms').join(' · ');
@@ -1438,27 +1589,38 @@ function renderCheck(){
   show('s3');
 }
 function collect(){for(const i of document.querySelectorAll('#people input[data-k]')){const p=people[+i.dataset.p];if(p)p.f[i.dataset.k]=i.value.trim()}}
-$('next').onclick=()=>{collect();const pat=people.find(p=>p.role==='Patient:in');const kid=pat&&pat.age<14,minor=pat&&pat.age<18;
-  const nm=p=>[p.f.vorname,p.f.nachname].filter(Boolean).join(' ')||'weitere Person';
-  const miss=[];for(const p of people){if(p===pat)continue;if(!p.rel)miss.push(`${nm(p)}: Beziehung auswählen`);if(minor&&p.guard===undefined)miss.push(`${nm(p)}: erziehungsberechtigt ja oder nein`)}
-  const signer=kid?people.find(p=>p!==pat&&p.guard===true):pat;
-  if(kid&&!signer&&people.every(p=>p===pat||p.guard===false))miss.push(`${pat.f.vorname||'Das Kind'} ist unter 14: eine erziehungsberechtigte Person muss dabei sein – bitte „Weitere Karte scannen“`);
-  if(miss.length){$('chkerr').hidden=false;$('chkerr').textContent='Es fehlt noch: '+miss.join(' · ');$('chkerr').scrollIntoView({block:'center'});return}
-  $('signer').textContent=signer?`Unterschrift: ${nm(signer)}${kid?' ('+[signer.rel,'erziehungsberechtigt'].filter(Boolean).join(', ')+') für '+(pat.f.vorname||''):''}`:'';
-  show('s4');sizeSig()};
+$('next').onclick=()=>{collect();const pat=people.find(p=>p.role==='Patient:in')||people[0];
+  const nm=p=>p?[p.f.vorname,p.f.nachname].filter(Boolean).join(' ')||'weitere Person':'';
+  const age=pat?pat.age:999,kid=age<14,teen=age>=14&&age<18,others=people.filter(p=>p!==pat);
+  const relOf=p=>[p.rel,p.guard===true?'obsorgeberechtigt':''].filter(Boolean).join(', ');
+  const plan=[];let warn='';
+  if(kid){const g=others.find(p=>p.guard===true);
+    if(g)plan.push({label:`Einwilligung zur Behandlung von ${pat.f.vorname||'dem Kind'}`,who:nm(g)+(relOf(g)?' · '+relOf(g):'')});
+    else{const b=others[0];plan.push({label:'Anmeldung durch Begleitperson',who:b?nm(b)+(b.rel?' · '+b.rel:''):'Begleitperson'});warn='Einwilligung der Eltern fehlt noch – vor dem Erstgespräch einholen.'}}
+  else plan.push({label:teen?'Einwilligung (ab 14 Jahren selbst)':'Einwilligung',who:nm(pat)});
+  // zahlt jemand anderer (Kontoinhaber:in), unterschreibt diese Person zusätzlich die Kostenübernahme
+  const payer=others.find(p=>p.pays);if(payer&&!(kid&&plan[0].who.startsWith(nm(payer))))plan.push({label:'Kostenübernahme',who:nm(payer)+(payer.rel?' · '+payer.rel:'')});
+  $('signer').textContent=plan.length>1?`${plan.length} Unterschriften: ${plan.map(x=>x.who.split(' · ')[0]).join(' und ')}`:`Unterschrift: ${plan[0].who}`;
+  $('sigwarn').hidden=!warn;$('sigwarn').textContent=warn;
+  SIG=plan.map(x=>({...x,inked:false,ctx:null}));
+  $('sigs').innerHTML=SIG.map((x,i)=>`<div class="sigblk"><div class="sigh"><b>${esc(x.label)}</b><span>${esc(x.who)}</span></div><canvas class="sig" data-i="${i}" aria-label="Unterschriftsfeld ${esc(x.label)}"></canvas><div class="sigrow"><span>mit dem Finger unterschreiben</span><button data-clr="${i}">Löschen</button></div></div>`).join('');
+  $('sigmsg').textContent='';show('s4');initSigs()};
 
-// ---------- Unterschrift ----------
-const cv=$('sig');let ctx=null,drawing=false,inked=false,last=null;
-function sizeSig(){const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;ctx=cv.getContext('2d');ctx.scale(dpr,dpr);ctx.lineWidth=2.6;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#1E2430';inked=false}
-const pt=e=>{const r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
-cv.addEventListener('pointerdown',e=>{drawing=true;last=pt(e);cv.setPointerCapture(e.pointerId)});
-cv.addEventListener('pointermove',e=>{if(!drawing||!ctx)return;const p=pt(e);ctx.beginPath();ctx.moveTo(...last);ctx.lineTo(...p);ctx.stroke();last=p;inked=true});
-const stop=()=>{drawing=false};cv.addEventListener('pointerup',stop);cv.addEventListener('pointercancel',stop);
-$('clr').onclick=()=>sizeSig();
+// ---------- Unterschrift(en) ----------
+let SIG=[];
+function padSize(c,x){const r=c.getBoundingClientRect(),dpr=devicePixelRatio||1;c.width=r.width*dpr;c.height=r.height*dpr;x.ctx=c.getContext('2d');x.ctx.scale(dpr,dpr);x.ctx.lineWidth=2.6;x.ctx.lineCap='round';x.ctx.lineJoin='round';x.ctx.strokeStyle='#1E2430';x.inked=false}
+function initSigs(){
+  for(const c of document.querySelectorAll('#sigs canvas.sig')){const x=SIG[+c.dataset.i];let drawing=false,last=null;padSize(c,x);
+    const pt=e=>{const r=c.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
+    c.addEventListener('pointerdown',e=>{drawing=true;last=pt(e);c.setPointerCapture(e.pointerId)});
+    c.addEventListener('pointermove',e=>{if(!drawing||!x.ctx)return;const p=pt(e);x.ctx.beginPath();x.ctx.moveTo(...last);x.ctx.lineTo(...p);x.ctx.stroke();last=p;x.inked=true});
+    const stop=()=>{drawing=false};c.addEventListener('pointerup',stop);c.addEventListener('pointercancel',stop)}
+  for(const b of document.querySelectorAll('#sigs [data-clr]'))b.onclick=()=>{const i=+b.dataset.clr;padSize(document.querySelector(`#sigs canvas[data-i="${i}"]`),SIG[i])};
+}
 $('fin').onclick=()=>{
-  const miss=[!$('c1').checked&&'Behandlungsvertrag',!$('c2').checked&&'Datenschutz',!inked&&'Unterschrift'].filter(Boolean);
+  const miss=[!$('c1').checked&&'Behandlungsvertrag',!$('c2').checked&&'Datenschutz',...SIG.filter(x=>!x.inked).map(x=>'Unterschrift '+x.label)].filter(Boolean);
   if(miss.length){$('sigmsg').textContent='Es fehlt noch: '+miss.join(', ');return}
-  $('tot').textContent=`Ganze Anmeldung in ${((performance.now()-tFlow)/1000).toFixed(0)} Sekunden.`;show('s5');
+  $('tot').textContent='Bitte das iPad an den Empfang zurückgeben.'+(DBG?` (Anmeldung in ${((performance.now()-tFlow)/1000).toFixed(0)} s)`:'');show('s5');
 };
 $('restart').onclick=()=>{scans=[];people=[];raws=[];tFlow=performance.now();$('c1').checked=$('c2').checked=false;$('sigmsg').textContent='';startCam()};
 }
